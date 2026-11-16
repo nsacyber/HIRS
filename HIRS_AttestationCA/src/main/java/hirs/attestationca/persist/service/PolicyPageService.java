@@ -6,6 +6,8 @@ import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
+
 /**
  * A service layer class responsible for encapsulating all business logic related to the ACA Policy Page.
  */
@@ -512,43 +514,12 @@ public class PolicyPageService {
         return true;
     }
 
-    /**
-     * Updates save protobuf data to the ACA log policy using the provided user input.
-     *
-     * @param saveProtobufToLogOption string value representation of the current policy
-     *                                option's state
-     */
-    public void updateSaveProtobufDataToLogPolicy(final String saveProtobufToLogOption) {
-        PolicySettings policySettings = getDefaultPolicy();
-
-        switch (saveProtobufToLogOption) {
-            case "always-log-protobuf" -> {
-                policySettings.setSaveProtobufToLogAlwaysEnabled(true);
-                policySettings.setSaveProtobufToLogNeverEnabled(false);
-                policySettings.setSaveProtobufToLogOnFailedValEnabled(false);
-            }
-            case "log-protobuf-on-fail-val" -> {
-                policySettings.setSaveProtobufToLogOnFailedValEnabled(true);
-                policySettings.setSaveProtobufToLogNeverEnabled(false);
-                policySettings.setSaveProtobufToLogAlwaysEnabled(false);
-            }
-            case "never-log-protobuf" -> {
-                policySettings.setSaveProtobufToLogNeverEnabled(true);
-                policySettings.setSaveProtobufToLogAlwaysEnabled(false);
-                policySettings.setSaveProtobufToLogOnFailedValEnabled(false);
-            }
-            default -> throw new IllegalArgumentException("There must be exactly three valid options for "
-                    + "setting the policy to save protobuf data to the ACA log.");
-        }
-
-        policyRepository.saveAndFlush(policySettings);
-
-        log.debug("Current ACA Policy after updating the save protobuf data to ACA log "
-                + "policy: {}", policySettings);
-    }
-
     public void saveSettings(PolicySettings policySettings) {
         //validate policySettings first?
+        String updateTime = Instant.now().toString();
+        PolicySettings newSettings = policySettings;
+        newSettings.setName(updateTime);
+        newSettings.setDescription("Updated policies");
         policyRepository.saveAndFlush(policySettings);
     }
 

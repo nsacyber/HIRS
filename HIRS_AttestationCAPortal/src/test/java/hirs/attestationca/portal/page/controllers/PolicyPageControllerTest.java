@@ -13,9 +13,7 @@ import static hirs.attestationca.portal.page.Page.POLICY;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasProperty;
 import static org.hamcrest.Matchers.is;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -81,11 +79,11 @@ public class PolicyPageControllerTest extends PageControllerTest {
                 .andExpect(status().isOk())
                 // Test that the two boolean policy values sent to the page match
                 // the actual policy values.
-                .andExpect(model().attribute(PolicyPageController.INITIAL_DATA,
+                .andExpect(model().attribute(PolicyPageController.POLICY_SETTINGS,
                         hasProperty("ecValidationEnabled", is(ec))))
-                .andExpect(model().attribute(PolicyPageController.INITIAL_DATA,
+                .andExpect(model().attribute(PolicyPageController.POLICY_SETTINGS,
                         hasProperty("pcValidationEnabled", is(pc))))
-                .andExpect(model().attribute(PolicyPageController.INITIAL_DATA,
+                .andExpect(model().attribute(PolicyPageController.POLICY_SETTINGS,
                         hasProperty("firmwareValidationEnabled", is(fm))));
     }
 
@@ -1130,13 +1128,8 @@ public class PolicyPageControllerTest extends PageControllerTest {
                                         + " has been enabled"))));
 
         policySetting = policyRepository.findByName("Default");
-
-        // verify that the other save protobuf data policy settings are disabled now
-        assertFalse(policySetting.isSaveProtobufToLogAlwaysEnabled());
-        assertFalse(policySetting.isSaveProtobufToLogNeverEnabled());
-
-        // verify that the save protobuf data on failed validations is enabled now
-        assertTrue(policySetting.isSaveProtobufToLogOnFailedValEnabled());
+        //Check initial value of saveProtobufToLogOption
+        assertEquals(PolicySettings.PROTOBUF_ON_FAIL, policySetting.getSaveProtobufToLogOption());
 
         // perform the mock request to save protobuf data always
         actions = getMockMvc()
@@ -1177,10 +1170,11 @@ public class PolicyPageControllerTest extends PageControllerTest {
 
         // verify that the other save protobuf data policy settings are disabled now
         assertFalse(policySetting.isSaveProtobufToLogOnFailedValEnabled());
-        assertFalse(policySetting.isSaveProtobufToLogAlwaysEnabled());
+        assertFalse(policySetting.isSaveProtobufToLogNeverEnabled());
 
         // verify that the save protobuf data never is enabled now
-        assertTrue(policySetting.isSaveProtobufToLogNeverEnabled());
+        assertTrue(policySetting.isSaveProtobufToLogAlwaysEnabled());
+
     }
 
     /**

@@ -4,6 +4,7 @@
 
 <head>
     <link rel="stylesheet" th:href="@{/css/policy.css}" />
+    <script th:src="@{/js/policy.js}" />
     <title th:text="'Attestation Identity CA Policy Settings'">Attestation Identity CA Policy Settings</title>
 </head>
 
@@ -11,7 +12,7 @@
     <h1 layout:fragment="pageHeaderTitle"> Attestation Identity CA Policy Settings </h1>
     <section layout:fragment="content">
         <form th:action="@{/HIRS_AttestationCAPortal/portal/policy/save}" th:object="${policySettings}" method="post">
-            <div class="form-check form-switch mb-2">
+            <div class="form-check form-switch">
                 <div class="form-row">
                     <input class="form-check-input"
                            type="checkbox"
@@ -22,27 +23,223 @@
                         Endorsement Certificate Validation
                     </label>
                 </div>
+            </div>
+            <div class="form-check form-switch">
                 <div class="form-row">
                     <input class="form-check-input"
                            type="checkbox"
                            role="slider"
                            id="pcValidation"
+                           onchange="toggleGroup(this)"
+                           th:data-child-class="pcVal"
                            th:field="*{pcValidationEnabled}"/>
                     <label class="form-check-label" for="pcValidation">
                         Platform Certificate Validation
                     </label>
                 </div>
+            </div><!--form-check form-switch-->
+            <div class="form-check form-switch ms-3">
+                <div class="form-row">
+                    <input class="form-check-input pcVal"
+                           type="checkbox"
+                           role="switch"
+                           id="pcAttributeValidationEnabled"
+                           onchange="toggleGroup(this)"
+                           th:data-child-class="pcValAttr"
+                           th:field="*{pcAttributeValidationEnabled}"/>
+                    <label class="form-check-label" for="pcAttributeValidationEnabled">
+                        Platform Certificate Attribute Validation
+                    </label>
+                </div>
+            </div>
+            <div class="form-check form-switch ms-5">
+                <div class="form-row">
+                    <input class="form-check-input pcValAttr"
+                           type="checkbox"
+                           role="switch"
+                           id="ignoreRevisionEnabled"
+                           th:field="*{ignoreRevisionEnabled}"/>
+                    <label class="form-check-label" for="ignoreRevisionEnabled">
+                        Ignore Component Revision Attribute
+                    </label>
+                </div>
+                <div class="form-row">
+                    <input class="form-check-input pcValAttr"
+                           type="checkbox"
+                           role="switch"
+                           id="ignorePcieVpdEnabled"
+                           th:field="*{ignorePcieVpdEnabled}"/>
+                    <label class="form-check-label" for="ignorePcieVpdEnabled">
+                        Ignore PCIE VPD Attribute
+                    </label>
+                </div>
+            </div><!--form-check form-switch ms-5-->
+            <div class="form-check form-switch">
                 <div class="form-row">
                     <input class="form-check-input"
                            type="checkbox"
                            role="switch"
                            id="fwValidation"
+                           onchange="toggleGroup(this)"
+                           th:data-child-group="fwVal"
                            th:field="*{firmwareValidationEnabled}"/>
                     <label class="form-check-label" for="fwValidation">
                         Firmware Validation
                     </label>
                 </div>
             </div><!--form-check form-switch-->
+            <div class="form-check form-switch ms-3">
+                <div class="form-row">
+                    <input class="form-check-input fwVal"
+                           type="checkbox"
+                           role="switch"
+                           id="ignoreImaEnabled"
+                           th:field="*{ignoreImaEnabled}"/>
+                    <label class="form-check-label" for="ignoreImaEnabled">
+                        Ignore IMA PCR Entry
+                    </label>
+                </div>
+                <div class="form-row">
+                    <input class="form-check-input fwVal"
+                           type="checkbox"
+                           role="switch"
+                           id="ignoretBootEnabled"
+                           th:field="*{ignoretBootEnabled}"/>
+                    <label class="form-check-label" for="ignoretBootEnabled">
+                        Ignore TBOOT PCRs Entry
+                    </label>
+                </div>
+                <div class="form-row">
+                    <input class="form-check-input fwVal"
+                           type="checkbox"
+                           role="switch"
+                           id="ignoreGptEnabled"
+                           th:field="*{ignoreGptEnabled}"/>
+                    <label class="form-check-label" for="ignoreGptEnabled">
+                        Ignore GPT PCRs Entry
+                    </label>
+                </div>
+                <div class="form-row">
+                    <input class="form-check-input fwVal"
+                           type="checkbox"
+                           role="switch"
+                           id="ignoreOsEvtEnabled"
+                           th:field="*{ignoreOsEvtEnabled}"/>
+                    <label class="form-check-label" for="ignoreOsEvtEnabled">
+                        Ignore OS Events
+                    </label>
+                </div>
+                <!--div class="form-row">
+                    <input class="form-check-input fwVal"
+                           type="checkbox"
+                           role="switch"
+                           id="ignoreOsEvtPxeBootEnabled"
+                           th:field="*{ignoreOsEvtPxeBootEnabled}"/>
+                    <label class="form-check-label" for="ignoreOsEvtPxeBootEnabled">
+                        Ignore OS Events for PXE Boot
+                    </label>
+                </div-->
+            </div><!--form-check form-switch ms-3-->
+            <div class="form-check form-switch">
+                <div class="form-row">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           role="switch"
+                           id="issueAttestationCertificateEnabled"
+                           onchange="toggleGroup(this)"
+                           th:data-child-class="issueAtt"
+                           th:field="*{issueAttestationCertificateEnabled}"/>
+                    <label class="form-check-label" for="issueAttestationCertificateEnabled">
+                        Generate Attestation Certificate
+                    </label>
+                </div>
+            </div>
+            <div class="form-check form-switch ms-3">
+                <div class="form-row">
+                    <input class="form-control issueAtt"
+                           type="number"
+                           id="validityDays"
+                           th:field="*{validityDays}"/>
+                    <label class="form-check-label" for="validityDays">
+                        Attestation Certificate Validity period
+                    </label>
+                </div>
+                <div class="form-row">
+                    <input class="form-control issueAtt"
+                           type="number"
+                           id="reissueThreshold"
+                           th:field="*{reissueThreshold}"/>
+                    <label class="form-check-label" for="reissueThreshold">
+                        Attestation Certificate Renewal period
+                    </label>
+                </div>
+            </div><!--form-check form-switch ms-3-->
+            <div class="form-check form-switch">
+                <div class="form-row">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           role="switch"
+                           id="issueDevIdCertificateEnabled"
+                           onchange="toggleGroup(this)"
+                           th:data-child-class="issueDevId"
+                           th:field="*{issueDevIdCertificateEnabled}"/>
+                    <label class="form-check-label" for="issueDevIdCertificateEnabled">
+                        Generate LDevID Certificate
+                    </label>
+                </div>
+            </div>
+            <div class="form-check form-switch ms-3">
+                <div class="form-row">
+                    <input class="form-control issueDevId"
+                           type="number"
+                           id="devIdValidityDays"
+                           th:field="*{devIdValidityDays}"/>
+                    <label class="form-check-label" for="devIdValidityDays">
+                        LDevID Certificate Validity period
+                    </label>
+                </div>
+                <div class="form-row">
+                    <input class="form-control issueDevId"
+                           type="number"
+                           id="devIdReissueThreshold"
+                           th:field="*{devIdReissueThreshold}"/>
+                    <label class="form-check-label" for="devIdReissueThreshold">
+                        LDevID Certificate Renewal period
+                    </label>
+                </div>
+            </div><!--form-check form-switch ms-3-->
+            <div class="form-check">
+                <div class="form-row">
+                    <input class="form-check-input"
+                           type="radio"
+                           value="always-log-protobuf"
+                           id="protobufAlways"
+                           th:field="*{saveProtobufToLogOption}"/>
+                    <label class="form-check-label" for="protobufAlways">
+                        Always Save Protobuf Data
+                    </label>
+                </div>
+                <div class="form-row">
+                    <input class="form-check-input"
+                           type="radio"
+                           value="log-protobuf-on-fail-val"
+                           id="protobufOnFail"
+                           th:field="*{saveProtobufToLogOption}"/>
+                    <label class="form-check-label" for="protobufOnFail">
+                        Save Protobuf Data Only On Failed Validation
+                    </label>
+                </div>
+                <div class="form-row">
+                    <input class="form-check-input"
+                           type="radio"
+                           value="never-log-protobuf"
+                           id="protbufNever"
+                           th:field="*{saveProtobufToLogOption}"/>
+                    <label class="form-check-label" for="protbufNever">
+                        Never Save Protobuf Data
+                    </label>
+                </div>
+            </div>
             <button type="submit">Save Settings</button>
         </form>
     </section>

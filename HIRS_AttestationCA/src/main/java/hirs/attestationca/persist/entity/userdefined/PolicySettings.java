@@ -23,6 +23,9 @@ public class PolicySettings extends UserDefinedEntity {
      * Name of the default Supply Chain Policy.
      */
     public static final String DEFAULT_POLICY = "Default Supply Chain Policy";
+    public static final String PROTOBUF_ALWAYS = "always-log-protobuf";
+    public static final String PROTOBUF_ON_FAIL = "log-protobuf-on-fail-val";
+    public static final String PROTOBUF_NEVER = "never-log-protobuf";
     /**
      * Number of days in 10 years.
      */
@@ -98,6 +101,9 @@ public class PolicySettings extends UserDefinedEntity {
 
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean saveProtobufToLogNeverEnabled = false;
+
+    @Column(nullable = false)
+    private String saveProtobufToLogOption = PROTOBUF_ON_FAIL;
 
     /**
      * Default constructor necessary for Hibernate.

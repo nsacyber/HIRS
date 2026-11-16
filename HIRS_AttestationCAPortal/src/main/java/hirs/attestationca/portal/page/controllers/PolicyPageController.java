@@ -34,6 +34,7 @@ public class PolicyPageController extends PageController<NoPageParams> {
      * page.
      */
     public static final String INITIAL_DATA = "initialData";
+    public static final String POLICY_SETTINGS = "policySettings";
 
     private final PolicyPageService policyPageService;
 
@@ -63,12 +64,12 @@ public class PolicyPageController extends PageController<NoPageParams> {
         PolicySettings policySettings = policyPageService.getDefaultPolicy();
         log.debug("Policy Page Settings: {}", policySettings);
 
-        mav.addObject("policySettings", policySettings);
+        mav.addObject(POLICY_SETTINGS, policySettings);
         return mav;
     }
 
     @PostMapping("save")
-    public RedirectView saveSettings(@ModelAttribute("policySettings") final PolicySettings policySettings,
+    public RedirectView saveSettings(@ModelAttribute(POLICY_SETTINGS) final PolicySettings policySettings,
                                      final RedirectAttributes redirectAttributes)
             throws URISyntaxException{
         Map<String, Object> model = new HashMap<>();
@@ -859,11 +860,7 @@ public class PolicyPageController extends PageController<NoPageParams> {
         log.info("Received request to update the save protobuf data to the ACA log policy setting");
 
         try {
-            final String saveProtobufToLogVal = ppModel.getSaveProtobufToLogOption();
-
-            policyPageService.updateSaveProtobufDataToLogPolicy(saveProtobufToLogVal);
-
-            switch (saveProtobufToLogVal) {
+            switch (ppModel.getSaveProtobufToLogOption()) {
                 case "always-log-protobuf" ->
                         messages.addSuccessMessage("Save Protobuf Data To ACA Log always has been enabled");
                 case "log-protobuf-on-fail-val" ->

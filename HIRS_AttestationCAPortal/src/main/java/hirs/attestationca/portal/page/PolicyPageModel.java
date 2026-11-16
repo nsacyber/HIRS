@@ -34,9 +34,6 @@ public class PolicyPageModel {
     private int generateAttestCertThresholdValue;
     private int generateDevIdCertThresholdValue;
     private String saveProtobufToLogOption;
-    private boolean logProtobufOnFailedVal;
-    private boolean logProtobufNever;
-    private boolean logProtobufAlways;
 
     /**
      * Constructor. Sets fields from policy.
@@ -54,9 +51,7 @@ public class PolicyPageModel {
         this.generateAttestationCertOnExpirationEnabled =
                 policySettings.isGenerateAttestationCertificateOnExpiration();
         this.generateDevIdCertOnExpirationEnabled = policySettings.isGenerateDevIdCertificateOnExpiration();
-        this.logProtobufOnFailedVal = policySettings.isSaveProtobufToLogOnFailedValEnabled();
-        this.logProtobufAlways = policySettings.isSaveProtobufToLogAlwaysEnabled();
-        this.logProtobufNever = policySettings.isSaveProtobufToLogNeverEnabled();
+        this.saveProtobufToLogOption = policySettings.getSaveProtobufToLogOption();
         this.ignorePcieVpdAttributeEnabled = policySettings.isIgnorePcieVpdEnabled();
         this.ignoreImaEnabled = policySettings.isIgnoreImaEnabled();
         this.ignoreTbootEnabled = policySettings.isIgnoretBootEnabled();
