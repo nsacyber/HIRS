@@ -582,7 +582,7 @@ public class ReferenceManifestDetailsPageService {
             referenceValueMap.put(record.getDigestValue(), record);
         }
 
-        PolicySettings policySettings = this.policyRepository.findFirstByOrderedByCreateTimeDesc()
+        PolicySettings policySettings = this.policyRepository.findFirstByOrderByCreateTimeDesc()
                  .orElse(new PolicySettings("Default",
                   "Settings are configured for no validation flags set."));
         if (policySettings == null) {

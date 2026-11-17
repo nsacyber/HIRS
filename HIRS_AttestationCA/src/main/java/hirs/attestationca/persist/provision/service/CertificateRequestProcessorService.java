@@ -125,7 +125,7 @@ public class CertificateRequestProcessorService {
             throw new IllegalArgumentException(errorMsg);
         }
 
-        final PolicySettings policySettings = policyRepository.findFirstByOrderedByCreateTimeDesc()
+        final PolicySettings policySettings = policyRepository.findFirstByOrderByCreateTimeDesc()
                  .orElse(new PolicySettings("Default",
                   "Settings are configured for no validation flags set."));
 

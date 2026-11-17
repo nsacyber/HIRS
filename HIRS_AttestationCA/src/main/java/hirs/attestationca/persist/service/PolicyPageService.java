@@ -25,7 +25,7 @@ public class PolicyPageService {
     public PolicyPageService(final PolicyRepository policyRepository) {
         this.policyRepository = policyRepository;
 
-        if (this.policyRepository.findFirstByOrderedByCreateTimeDesc().isEmpty()) {
+        if (this.policyRepository.findFirstByOrderByCreateTimeDesc().isEmpty()) {
             this.policyRepository.saveAndFlush(new PolicySettings("Default",
                     "Settings are configured for no validation flags set."));
         }
@@ -37,7 +37,7 @@ public class PolicyPageService {
      * @return The default Supply Chain Policy
      */
     public PolicySettings getDefaultPolicy() {
-        return policyRepository.findFirstByOrderedByCreateTimeDesc()
+        return policyRepository.findFirstByOrderByCreateTimeDesc()
                 .orElse(new PolicySettings("Default",
                         "Settings are configured for no validation flags set."));
     }

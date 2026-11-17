@@ -305,7 +305,7 @@ public class CredentialManagementService {
             IssuedAttestationCertificate attCert = new IssuedAttestationCertificate(
                     derEncodedAttestationCertificate, endorsementCredential, platformCredentials, ldevID);
 
-            policySettings = policyRepository.findFirstByOrderedByCreateTimeDesc()
+            policySettings = policyRepository.findFirstByOrderByCreateTimeDesc()
                  .orElse(new PolicySettings("Default",
                   "Settings are configured for no validation flags set."));
 
