@@ -1,5 +1,6 @@
 package hirs.utils.rim.unsignedRim.cbor.tcgCompRimCoswid;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.cbor.CBORFactory;
 import hirs.utils.rim.unsignedRim.cbor.ietfCoswid.CoswidItems;
@@ -55,15 +56,17 @@ public class TcgCompRimCoswidParser extends CoswidParser {
      * @param cborData the cbor byte string to process
      */
     protected void initTcgRimCoswidParser(final byte[] cborData) {
-        tcRim.setCrimBindingSpec(rootNode.path(Integer.toString(CoswidItems.SOFTWARE_META_INT))
+        JsonNode extension = rootNode.path(Integer.toString(CoswidItems.SOFTWARE_META_INT))
+                .path(Integer.toString(TcgCompRimCoswid.CRIM_TCG_COMPONENT_RIM_SW_META_INT));
+        tcRim.setCrimBindingSpec(extension
                 .path(Integer.toString(tcRim.CRIM_BINDING_SPEC_INT)).asText());
-        tcRim.setCrimBindingSpecVersion(rootNode.path(Integer.toString(CoswidItems.SOFTWARE_META_INT))
+        tcRim.setCrimBindingSpecVersion(extension
                 .path(Integer.toString(tcRim.CRIM_BINDING_SPEC_VERSION_INT)).asText());
-        tcRim.setCrimPayloadType(rootNode.path(Integer.toString(CoswidItems.SOFTWARE_META_INT))
+        tcRim.setCrimPayloadType(extension
                 .path(Integer.toString(tcRim.CRIM_PAYLOAD_TYPE_INT)).asText());
-        tcRim.setCrimComponentManufacturer(rootNode.path(Integer.toString(CoswidItems.SOFTWARE_META_INT))
+        tcRim.setCrimComponentManufacturer(extension
                 .path(Integer.toString(tcRim.CRIM_COMPONENT_MANUFACTURER_INT)).asText());
-        tcRim.setCrimComponentManufacturerId(rootNode.path(Integer.toString(CoswidItems.SOFTWARE_META_INT))
+        tcRim.setCrimComponentManufacturerId(extension
                 .path(Integer.toString(tcRim.CRIM_COMPONENT_MANUFACTURER_ID_INT)).asText());
     }
 

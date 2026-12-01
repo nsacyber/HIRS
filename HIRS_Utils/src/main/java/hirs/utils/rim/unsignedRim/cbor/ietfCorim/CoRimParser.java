@@ -1,7 +1,14 @@
 package hirs.utils.rim.unsignedRim.cbor.ietfCorim;
 
+import com.authlete.cbor.CBORByteArray;
 import com.authlete.cbor.CBORDecoder;
+import com.authlete.cbor.CBORInteger;
 import com.authlete.cbor.CBORItem;
+import com.authlete.cbor.CBORItemList;
+import com.authlete.cbor.CBORLong;
+import com.authlete.cbor.CBORPairList;
+import com.authlete.cbor.CBORString;
+import com.authlete.cbor.CBORTaggedItem;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -23,12 +30,11 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HexFormat;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-
-import static java.lang.Long.valueOf;
+import java.util.Set;
 
 /**
  * Class that parses a Cbor encoded CoRim object. CoRims are defined by IETF. Current version of spec is:
@@ -53,119 +59,173 @@ public class CoRimParser extends CoRim {
      * @param corimData byte arra holding the cbor encoded corim data
      */
     public CoRimParser(final byte[] corimData) {
-        byte[] uriDigest = null;
-        String status = "";
-        String uri = "";
-        int uriDigestAlg = 0;
+        String status = "Decoding CoRIM map";
         final Format format = new SimpleDateFormat("MM/dd/yyyy HH:mm:ss");
         try {
             final CBORDecoder cborDecoder = new CBORDecoder(corimData);
-            final CBORItem corimObject = cborDecoder.next();
-            final LinkedHashMap corimMap = (LinkedHashMap) corimObject.parse();
-            setId((String) corimMap.get(CoRimItems.CORIM_ID_TYPE_CHOICE_INT));
-            final ArrayList tagTypeChoice = (ArrayList) corimMap
-                    .get(CoRimItems.CONCISE_TAG_TYPE_CHOICE_INT);
-            // Parse list of concise tags contained within the corim-map
-            for (int tagCount = 0; tagCount < tagTypeChoice.size(); tagCount++) {
-                status = "Processing CoRim tag";
-                final CborTagProcessor ctp = new CborTagProcessor((byte[]) tagTypeChoice.get(tagCount));
-                final byte[] corimContent = ctp.getContent();
-                if (ctp.isCorim()) {
-                    setCorimTag(ctp.getTagId());
-                    status = "Process CoRim tagged content";
+            CBORItem corimObject = cborDecoder.next();
+            if (cborDecoder.next() != null) {
+                throw new IllegalArgumentException("Expected a single CoRIM CBOR item");
+            }
+            if (corimObject instanceof CBORTaggedItem taggedCorim) {
+                if (taggedCorim.getTagNumber().longValue() != TAGGED_CORIM_MAP) {
+                    throw new IllegalArgumentException("Expected unsigned CoRIM tag");
+                }
+                corimObject = taggedCorim.getTagContent();
+            }
+            if (!(corimObject instanceof CBORPairList corimItems)) {
+                throw new IllegalArgumentException("CoRIM content must be a map");
+            }
+            requireUniqueKeys(corimItems);
+            status = "Processing CoRIM id";
+            final var idPair = corimItems.findByKey(CoRimItems.CORIM_ID_TYPE_CHOICE_INT);
+            if (idPair == null) {
+                throw new IllegalArgumentException("CoRIM id is required");
+            }
+            final CBORItem idItem = idPair.getValue();
+            if (idItem instanceof CBORString) {
+                setId((String) idItem.parse());
+            } else if (idItem instanceof CBORByteArray) {
+                final byte[] uuidBytes = (byte[]) idItem.parse();
+                if (uuidBytes.length != 16) {
+                    throw new IllegalArgumentException("Binary CoRIM id must contain exactly 16 bytes");
+                }
+                setId(CborTagProcessor.bytesToUUID(uuidBytes).toString());
+            } else {
+                throw new IllegalArgumentException("CoRIM id must be text or an untagged 16-byte UUID");
+            }
 
-                    if (ctp.isCoswid()) { // process content as CoSwid
-                        final CoswidParser cospar = new CoswidParser(corimContent);
-                        coswidList.add(cospar.getCoswid());
-                    } else if (ctp.isComid()) { // process content as CoMid
-                        comidList.add(new Comid(corimContent));
-                    } else if (ctp.isCotl()) { // process content as CoTL, not
-                        // supported for now so throw an
-                        // exception ...
-                        throw new RuntimeException(
-                                "Error parsing CoRim data, CoTL data (CBor Tag 508) found within the"
-                                        + " CoRIM data is not currently supported");
-                    }
+            status = "Processing CoRIM tags";
+            final var tagsPair = corimItems.findByKey(CoRimItems.CONCISE_TAG_TYPE_CHOICE_INT);
+            if (tagsPair == null || !(tagsPair.getValue() instanceof CBORItemList tagList)
+                    || tagList.getItems().isEmpty()) {
+                throw new IllegalArgumentException("CoRIM tags must be a nonempty array");
+            }
+            for (CBORItem tagItem : tagList.getItems()) {
+                if (!(tagItem instanceof CBORTaggedItem conciseTag)) {
+                    throw new IllegalArgumentException("Concise tag must be tagged bytes");
+                }
+                final long tagNumber = conciseTag.getTagNumber().longValue();
+                if (tagNumber != TAGGED_CONCISE_SWID_TAG && tagNumber != TAGGED_CONCISE_MID_TAG
+                        && tagNumber != TAGGED_CONCISE_TL_TAG) {
+                    throw new IllegalArgumentException("Unsupported concise tag: " + tagNumber);
+                }
+                final CBORItem tagContent = conciseTag.getTagContent();
+                final byte[] content;
+                if (tagContent instanceof CBORByteArray) {
+                    content = (byte[]) tagContent.parse();
+                } else {
+                    throw new IllegalArgumentException("Concise tag " + tagNumber
+                            + " must wrap a byte string containing a map");
+                }
+                final CBORDecoder contentDecoder = new CBORDecoder(content);
+                if (!(contentDecoder.next() instanceof CBORPairList) || contentDecoder.next() != null) {
+                    throw new IllegalArgumentException("Concise tag " + tagNumber
+                            + " byte string must contain a single CBOR map");
+                }
+                setCorimTag((int) tagNumber);
+                if (tagNumber == TAGGED_CONCISE_SWID_TAG) {
+                    coswidList.add(new CoswidParser(content).getCoswid());
+                } else if (tagNumber == TAGGED_CONCISE_MID_TAG) {
+                    comidList.add(new Comid(content));
+                } else {
+                    throw new IllegalArgumentException("CoTL data (CBOR tag 508) is not currently supported");
                 }
             }
 
-            // process corim defined data
-            setId((String) corimMap.get(CoRimItems.CORIM_ID_TYPE_CHOICE_INT));
+            final Map<Object, Object> corimMap = corimItems.parse();
             status = "Process CoRim dependent-rims";
-            final ArrayList dependantRims = (ArrayList) corimMap.get(CoRimItems.CORIM_LOCATOR_MAP_INT);
+            final List<?> dependantRims = (List<?>) corimMap.get(CoRimItems.CORIM_LOCATOR_MAP_INT);
             if (dependantRims != null) {
-                final Iterator corimLocators = dependantRims.iterator();
-                if (corimLocators != null) {
-                    while (corimLocators.hasNext()) {
-                        status = "processing CoRim locators";
-                        final LinkedHashMap locator = (LinkedHashMap) corimLocators.next();
-                        if (locator.get(0) != null) {
-                            uri = locator.get(0).toString();
-                        }
-                        if (locator.get(1) != null) { //
-                            final ArrayList thumbprint = (ArrayList) locator.get(1); // sec-common-hash-entry
-                            uriDigestAlg = thumbprint.get(0).hashCode();
-                            final byte[] digest = (byte[]) thumbprint.get(1);
-                            uriDigest = new byte[digest.length];
-                            System.arraycopy(digest, 0, uriDigest, 0, digest.length);
-                        }
-                        if (uri != null) {
-                            dependentRims.add(new Object[] {uri, uriDigestAlg, uriDigest});
-                        }
+                for (final Object locatorItem : dependantRims) {
+                    final Map<?, ?> locator = (Map<?, ?>) locatorItem;
+                    final String uri = locator.get(0) == null ? null : locator.get(0).toString();
+                    int uriDigestAlg = 0;
+                    byte[] uriDigest = null;
+                    if (locator.get(1) != null) {
+                        final List<?> thumbprint = (List<?>) locator.get(1);
+                        uriDigestAlg = ((Number) thumbprint.get(0)).intValue();
+                        uriDigest = ((byte[]) thumbprint.get(1)).clone();
+                    }
+                    if (uri != null) {
+                        dependentRims.add(new Object[] {uri, uriDigestAlg, uriDigest});
                     }
                 }
-                status = "Processing CoRim profile";
-                final Object profileList = corimMap.get(CoRimItems.PROFILE_TYPE_CHOICE_INT);
-                if (profileList != null) {
-                    if (profileList instanceof String) {
-                        setProfile((String) corimMap.get(CoRimItems.PROFILE_TYPE_CHOICE_INT));
-                    }
-                }
-                status = "Process CoRim validity-map";
-                final LinkedHashMap validityMap = (LinkedHashMap) corimMap.get(CoRimItems.VALIDITY_MAP_INT);
-
+            }
+            status = "Processing CoRim profile";
+            final Object profileValue = corimMap.get(CoRimItems.PROFILE_TYPE_CHOICE_INT);
+            if (profileValue instanceof String) {
+                setProfile((String) profileValue);
+            }
+            status = "Process CoRim validity-map";
+            final Map<?, ?> validityMap = (Map<?, ?>) corimMap.get(CoRimItems.VALIDITY_MAP_INT);
+            if (validityMap != null) {
                 if (validityMap.get(0) != null) { // not before
-                    final int before = (int) validityMap.get(0);
-                    setNotBefore(valueOf(before));
+                    setNotBefore(((Number) validityMap.get(0)).longValue());
                     final Date date = new Date(notBefore * 1000);
                     setNotBeforeStr(format.format(date));
                 }
-                if (validityMap.get(1) != null) { // not before
-                    final int after = (int) validityMap.get(1);
-                    setNotAfter(valueOf(after));
+                if (validityMap.get(1) != null) { // not after
+                    setNotAfter(((Number) validityMap.get(1)).longValue());
                     final Date date = new Date(notAfter * 1000);
                     setNotAfterStr(format.format(date));
                 }
-                status = " Processing CoRim entities";
-                final ArrayList entities = (ArrayList) corimMap.get(CoRimItems.CORIM_ENTITY_MAP_INT);
-                final LinkedHashMap corimEntityMap = (LinkedHashMap) entities.get(0);
+            }
+            status = "Processing CoRim entities";
+            final List<?> entityMaps = (List<?>) corimMap.get(CoRimItems.CORIM_ENTITY_MAP_INT);
+            if (entityMaps != null) {
+                if (entityMaps.isEmpty()) {
+                    throw new IllegalArgumentException("CoRIM entities must be nonempty when present");
+                }
+                // The current display model represents the first entity, but validate roles in all entities.
+                final CBORItemList entityItems = (CBORItemList) corimItems
+                        .findByKey(CoRimItems.CORIM_ENTITY_MAP_INT).getValue();
+                for (final CBORItem entityItem : entityItems.getItems()) {
+                    final CBORPairList entityMap = (CBORPairList) entityItem;
+                    requireUniqueKeys(entityMap);
+                    final var rolePair = entityMap.findByKey(2);
+                    if (rolePair == null || !(rolePair.getValue() instanceof CBORItemList roles)
+                            || roles.getItems().isEmpty()) {
+                        throw new IllegalArgumentException("CoRIM entity roles must be a nonempty array");
+                    }
+                    for (final CBORItem role : roles.getItems()) {
+                        if (!(role instanceof CBORInteger || role instanceof CBORLong)
+                                || (((Number) role.parse()).longValue() != 1
+                                && ((Number) role.parse()).longValue() != 2)) {
+                            throw new IllegalArgumentException("Unsupported CoRIM entity role: " + role);
+                        }
+                    }
+                }
+                final Map<?, ?> corimEntityMap = (Map<?, ?>) entityMaps.get(0);
                 setEntityName(corimEntityMap.get(0).toString());
                 if (corimEntityMap.get(1) != null) {
                     setEntityRegId(corimEntityMap.get(1).toString());
                 }
-                if (corimEntityMap.get(2) != null) {
-                    final ArrayList role = (ArrayList) corimEntityMap.get(2);
-                    if (role.get(0) != null) {
-                        final int roleVal = (int) role.get(0);
-                        switch (roleVal) {
-                            case 0 -> setEntityRole("tag-creator");
-                            case 1 -> setEntityRole("manifest-creator");
-                            case 2 -> setEntityRole("manifest-signer");
-                            default -> setEntityRole("unknown CoRim role");
-                        }
-                    } else {
-                        setEntityRole("unspecified CoRim role");
-                    }
+                final List<String> roleNames = new ArrayList<>();
+                for (final Object role : (List<?>) corimEntityMap.get(2)) {
+                    roleNames.add(((Number) role).intValue() == 1 ? "manifest-creator" : "manifest-signer");
                 }
+                setEntityRole(String.join(", ", roleNames));
             }
-        } catch (final RuntimeException e) {
-            throw new RuntimeException("Error parsing CoRim data: " + status + ": " + e.getMessage());
-        } catch (final IOException e) {
-            throw new RuntimeException("Error parsing CoRim data: " + status + ": " + e.getMessage());
+        } catch (final RuntimeException | IOException e) {
+            throw new IllegalArgumentException("Error parsing CoRim data: " + status + ": " + e.getMessage(), e);
         }
 
         // Add measurement list
         extractMeasurements();
+    }
+
+    /**
+     * Rejects ambiguous maps before looking up fields or flattening their CBOR values.
+     * @param map the map to check
+     */
+    private void requireUniqueKeys(final CBORPairList map) {
+        final Set<Object> keys = new HashSet<>();
+        for (final var pair : map.getPairs()) {
+            if (!keys.add(pair.getKey().parse())) {
+                throw new IllegalArgumentException("Duplicate CoRIM map key: " + pair.getKey());
+            }
+        }
     }
 
     /**
