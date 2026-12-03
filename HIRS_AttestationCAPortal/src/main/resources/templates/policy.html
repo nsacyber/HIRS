@@ -18,6 +18,8 @@
                            type="checkbox"
                            role="switch"
                            id="ecValidation"
+                           onchange="toggleGroup(this)"
+                           th:data-child-class="ec"
                            th:field="*{ecValidationEnabled}"/>
                     <label class="form-check-label" for="ecValidation">
                         Endorsement Certificate Validation
@@ -26,12 +28,12 @@
             </div>
             <div class="form-check form-switch">
                 <div class="form-row">
-                    <input class="form-check-input"
+                    <input class="form-check-input ec"
                            type="checkbox"
                            role="slider"
                            id="pcValidation"
                            onchange="toggleGroup(this)"
-                           th:data-child-class="pcVal"
+                           th:data-child-class="pc"
                            th:field="*{pcValidationEnabled}"/>
                     <label class="form-check-label" for="pcValidation">
                         Platform Certificate Validation
@@ -40,12 +42,12 @@
             </div><!--form-check form-switch-->
             <div class="form-check form-switch ms-3">
                 <div class="form-row">
-                    <input class="form-check-input pcVal"
+                    <input class="form-check-input pc"
                            type="checkbox"
                            role="switch"
                            id="pcAttributeValidationEnabled"
                            onchange="toggleGroup(this)"
-                           th:data-child-class="pcValAttr"
+                           th:data-child-class="pcAtt"
                            th:field="*{pcAttributeValidationEnabled}"/>
                     <label class="form-check-label" for="pcAttributeValidationEnabled">
                         Platform Certificate Attribute Validation
@@ -54,7 +56,7 @@
             </div>
             <div class="form-check form-switch ms-5">
                 <div class="form-row">
-                    <input class="form-check-input pcValAttr"
+                    <input class="form-check-input pcAtt"
                            type="checkbox"
                            role="switch"
                            id="ignoreRevisionEnabled"
@@ -64,7 +66,7 @@
                     </label>
                 </div>
                 <div class="form-row">
-                    <input class="form-check-input pcValAttr"
+                    <input class="form-check-input pcAtt"
                            type="checkbox"
                            role="switch"
                            id="ignorePcieVpdEnabled"
@@ -74,23 +76,23 @@
                     </label>
                 </div>
             </div><!--form-check form-switch ms-5-->
-            <div class="form-check form-switch">
+            <div class="form-check form-switch ms-5">
                 <div class="form-row">
-                    <input class="form-check-input"
+                    <input class="form-check-input pcAtt"
                            type="checkbox"
                            role="switch"
                            id="fwValidation"
                            onchange="toggleGroup(this)"
-                           th:data-child-group="fwVal"
+                           th:data-child-class="fw"
                            th:field="*{firmwareValidationEnabled}"/>
                     <label class="form-check-label" for="fwValidation">
                         Firmware Validation
                     </label>
                 </div>
             </div><!--form-check form-switch-->
-            <div class="form-check form-switch ms-3">
+            <div class="form-check form-switch" style="margin-inline-start: 5rem">
                 <div class="form-row">
-                    <input class="form-check-input fwVal"
+                    <input class="form-check-input fw"
                            type="checkbox"
                            role="switch"
                            id="ignoreImaEnabled"
@@ -100,7 +102,7 @@
                     </label>
                 </div>
                 <div class="form-row">
-                    <input class="form-check-input fwVal"
+                    <input class="form-check-input fw"
                            type="checkbox"
                            role="switch"
                            id="ignoretBootEnabled"
@@ -110,7 +112,7 @@
                     </label>
                 </div>
                 <div class="form-row">
-                    <input class="form-check-input fwVal"
+                    <input class="form-check-input fw"
                            type="checkbox"
                            role="switch"
                            id="ignoreGptEnabled"
@@ -120,7 +122,7 @@
                     </label>
                 </div>
                 <div class="form-row">
-                    <input class="form-check-input fwVal"
+                    <input class="form-check-input fw"
                            type="checkbox"
                            role="switch"
                            id="ignoreOsEvtEnabled"
@@ -130,7 +132,7 @@
                     </label>
                 </div>
                 <!--div class="form-row">
-                    <input class="form-check-input fwVal"
+                    <input class="form-check-input fw"
                            type="checkbox"
                            role="switch"
                            id="ignoreOsEvtPxeBootEnabled"
