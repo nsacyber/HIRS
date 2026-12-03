@@ -27,6 +27,7 @@ dependencies {
     implementation project(':HIRS_AttestationCA')
 
     implementation libs.bouncycastle
+    implementation libs.bouncycastle.tls
     implementation libs.commons.lang3
     implementation libs.jakarta.persistence.api
     implementation libs.mariadb.java.client

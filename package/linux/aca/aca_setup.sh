@@ -39,6 +39,36 @@ help () {
   echo
 }
 
+# Configure the PQ crypto policy on RHEL-based systems
+configure_pq_crypto_policy() {
+    # Only configure the policy if ML-DSA is selected for ACA, TLS, or DB
+    if [[ "$ACA_ALG" != "mldsa" && "$TLS_ALG" != "mldsa" && "$DB_ALG" != "mldsa" ]]; then
+        return 0
+    fi
+
+    # Skip non-RHEL-based systems
+    local ID ID_LIKE
+    source /etc/os-release
+    if [[ "$ID" != "rhel" && "$ID" != "rocky" && " $ID_LIKE " != *" rhel "* ]]; then
+        return 0
+    fi
+
+    # Determine the current crypto policy
+    local current_policy
+    current_policy=$(update-crypto-policies --show) || return 1
+    if [[ ":${current_policy}:" == *":PQ:"* ]]; then
+        return 0
+    fi
+
+    # Append the PQ subpolicy to the existing crypto policy
+    echo "Updating crypto policy from ${current_policy} to ${current_policy}:PQ" | tee -a "$LOG_FILE"
+    if ! update-crypto-policies --set "${current_policy}:PQ" >> "$LOG_FILE" 2>&1; then
+        echo "ERROR: Failed to enable the PQ crypto subpolicy." | tee -a "$LOG_FILE"
+        return 1
+    fi
+    echo "PQ crypto subpolicy successfully enabled." | tee -a "$LOG_FILE"
+}
+
 # Process parameters Argument handling
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -197,6 +227,9 @@ if [ "$EUID" -ne 0 ]
 fi
 
 echo "HIRS ACA Setup initiated on $(date +%Y-%m-%d)" >> "$LOG_FILE"
+
+# Configure the crypto policy for ML-DSA database TLS.
+configure_pq_crypto_policy || exit 1
 
 # Create a version file for bootRun to use
 if command -v git &> /dev/null; then

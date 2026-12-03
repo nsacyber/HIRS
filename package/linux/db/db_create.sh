@@ -234,6 +234,7 @@ create_hirs_db_with_tls () {
 create_hibernate_url () {
  ALG=$1
  db_username=$2
+ TLS_PLUGIN=""
 
   if [ "$ALG" = "rsa" ]; then
     CERT_PATH="/etc/hirs/certificates/HIRS/$RSA_PATH"
@@ -245,6 +246,7 @@ create_hibernate_url () {
       CERT_CHAIN="$CERT_PATH/HIRS_mldsa_${DB_MLDSA_SIZE}_Cert_Chain.pem"
       CLIENT_DB_P12="$CERT_PATH/HIRS_db_client_mldsa_${DB_MLDSA_SIZE}.p12"
       ALIAS="hirs_aca_tls_mldsa_${DB_MLDSA_SIZE}"
+      TLS_PLUGIN="&tlsSocketType=MLDSA"
   else
     CERT_PATH="/etc/hirs/certificates/HIRS/$ECC_PATH"
     CERT_CHAIN="$CERT_PATH/HIRS_ecc_512_sha384_Cert_Chain.pem"
@@ -259,7 +261,7 @@ sslMode=VERIFY_CA&\
 serverSslCert=$CERT_CHAIN&\
 keyStoreType=PKCS12&\
 keyStorePassword=$PKI_PASS&\
-keyStore="$CLIENT_DB_P12" "
+keyStore=${CLIENT_DB_P12}${TLS_PLUGIN}"
 
 if [[ $(grep -c "hibernate.connection.url" $SPRING_PROP_FILE) -eq 0 ]]; then
      echo "$CONNECTOR_URL" >> $SPRING_PROP_FILE
