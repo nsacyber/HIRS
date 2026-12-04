@@ -87,14 +87,14 @@ public class PolicySettings extends UserDefinedEntity {
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean ignorePcieVpdEnabled = false;
 
-    @Column(nullable = false, columnDefinition = "boolean default true")
-    private boolean ignoreGptEnabled = true;
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean ignoreGptEnabled = false;
 
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean ignoreOsEvtEnabled = false;
 
-    @Column(nullable = false, columnDefinition = "boolean default true")
-    private boolean saveProtobufToLogOnFailedValEnabled = true;
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean saveProtobufToLogOnFailedValEnabled = false;
 
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean saveProtobufToLogAlwaysEnabled = false;

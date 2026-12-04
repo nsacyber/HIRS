@@ -36,7 +36,7 @@ public class PolicyPageService {
      *
      * @return The default Supply Chain Policy
      */
-    public PolicySettings getDefaultPolicy() {
+    public PolicySettings getLatestSettings() {
         return policyRepository.findFirstByOrderByCreateTimeDesc()
                 .orElse(new PolicySettings("Default",
                         "Settings are configured for no validation flags set."));
@@ -49,7 +49,7 @@ public class PolicyPageService {
      * @return true if the policy was updated successfully; otherwise, false.
      */
     public boolean updateECValidationPolicy(final boolean isEcValidationOptionEnabled) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         if (!isPolicyValid(isEcValidationOptionEnabled, policySettings.isPcValidationEnabled(),
                 policySettings.isPcAttributeValidationEnabled())) {
@@ -75,7 +75,7 @@ public class PolicyPageService {
      * @return true if the policy was updated successfully; otherwise, false.
      */
     public boolean updatePCValidationPolicy(final boolean isPcValidationOptionEnabled) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         if (!isPolicyValid(policySettings.isEcValidationEnabled(), isPcValidationOptionEnabled,
                 policySettings.isPcAttributeValidationEnabled())) {
@@ -106,7 +106,7 @@ public class PolicyPageService {
      * @return true if the policy was updated successfully; otherwise, false.
      */
     public boolean updatePCAttributeValidationPolicy(final boolean isPcAttributeValidationOptionEnabled) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         // If Platform Certificate Attribute Validation is enabled without PC Validation, disallow change
         if (!isPolicyValid(policySettings.isEcValidationEnabled(),
@@ -140,7 +140,7 @@ public class PolicyPageService {
      * @return true if the policy was updated successfully; otherwise, false.
      */
     public boolean updateIgnoreRevisionAttributePolicy(final boolean isIgnoreRevisionAttributeOptionEnabled) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         if (isIgnoreRevisionAttributeOptionEnabled && !policySettings.isPcAttributeValidationEnabled()) {
             log.error("Ignore Component Revision Attribute cannot be "
@@ -167,7 +167,7 @@ public class PolicyPageService {
      * @return true if the policy was updated successfully; otherwise, false.
      */
     public boolean updateIgnorePCIEVpdPolicy(final boolean isIgnorePcieVpdOptionEnabled) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         if (isIgnorePcieVpdOptionEnabled && !policySettings.isPcAttributeValidationEnabled()) {
             log.error("Ignore PCIE VPD Attribute cannot be enabled without Platform Certificate Attribute "
@@ -192,7 +192,7 @@ public class PolicyPageService {
      * @return true if the policy was updated successfully; otherwise, false.
      */
     public boolean updateFirmwareValidationPolicy(final boolean isFirmwareValidationOptionEnabled) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         //If Firmware is enabled without Platform Certificate Attributes, disallow change
         if (isFirmwareValidationOptionEnabled && !policySettings.isPcAttributeValidationEnabled()) {
@@ -223,7 +223,7 @@ public class PolicyPageService {
      * @return true if the policy was updated successfully; otherwise, false.
      */
     public boolean updateIgnoreImaPolicy(final boolean isIgnoreImaOptionEnabled) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         //If Ignore IMA is enabled and Firmware Validation is not enabled, disallow change
         if (isIgnoreImaOptionEnabled && !policySettings.isFirmwareValidationEnabled()) {
@@ -249,7 +249,7 @@ public class PolicyPageService {
      * @return true if the policy was updated successfully; otherwise, false.
      */
     public boolean updateIgnoreTBootPolicy(final boolean isIgnoreTbootOptionEnabled) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         //If Ignore TBoot is enabled and Firmware Validation is not enabled, disallow change
         if (isIgnoreTbootOptionEnabled && !policySettings.isFirmwareValidationEnabled()) {
@@ -275,7 +275,7 @@ public class PolicyPageService {
      * @return true if the policy was updated successfully; otherwise, false.
      */
     public boolean updateIgnoreGptEventsPolicy(final boolean isIgnoreGptOptionEnabled) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         //If Ignore TBoot is enabled and Firmware Validation is not enabled, disallow change
         if (isIgnoreGptOptionEnabled && !policySettings.isFirmwareValidationEnabled()) {
@@ -301,7 +301,7 @@ public class PolicyPageService {
      * @return true if the policy was updated successfully; otherwise, false.
      */
     public boolean updateIgnoreOSEventsPolicy(final boolean isIgnoreOSEvtOptionEnabled) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         //If Ignore OS events is enabled and Firmware Validation is not enabled, disallow change
         if (isIgnoreOSEvtOptionEnabled && !policySettings.isFirmwareValidationEnabled()) {
@@ -330,7 +330,7 @@ public class PolicyPageService {
      *                                         state
      */
     public void updateIssuedAttestationGenerationPolicy(final boolean isIssuedAttestationOptionEnabled) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         if (!isIssuedAttestationOptionEnabled) {
             policySettings.setGenerateAttestationCertificateOnExpiration(false);
@@ -356,7 +356,7 @@ public class PolicyPageService {
     public boolean updateAttestationCertExpirationPolicy(
             final boolean canGenerateAttestationCertificateOnExpiration,
             final int attestCertExpirationValue) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         if (canGenerateAttestationCertificateOnExpiration
                 && !policySettings.isIssueAttestationCertificateEnabled()) {
@@ -395,7 +395,7 @@ public class PolicyPageService {
     public boolean updateAttestationCertThresholdPolicy(
             final boolean canGenerateAttestationCertificateOnExpiration,
             final int attestCertThresholdValue) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         if (canGenerateAttestationCertificateOnExpiration
                 && !policySettings.isIssueAttestationCertificateEnabled()) {
@@ -428,7 +428,7 @@ public class PolicyPageService {
      * @param isLDevIDOptionEnabled boolean value representation of the current policy option's state
      */
     public void updateLDevIDGenerationPolicy(final boolean isLDevIDOptionEnabled) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         if (!isLDevIDOptionEnabled) {
             policySettings.setGenerateDevIdCertificateOnExpiration(false);
@@ -453,7 +453,7 @@ public class PolicyPageService {
      */
     public boolean updateLDevIDExpirationPolicy(final boolean canGenerateLDevIDCertificateOnExpiration,
                                                 final int lDevIDExpirationValue) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         if (canGenerateLDevIDCertificateOnExpiration
                 && !policySettings.isIssueDevIdCertificateEnabled()) {
@@ -489,7 +489,7 @@ public class PolicyPageService {
      */
     public boolean updateLDevIDThresholdPolicy(final boolean canGenerateLDevIDCertificateOnExpiration,
                                                final int lDevIDThresholdValue) {
-        PolicySettings policySettings = getDefaultPolicy();
+        PolicySettings policySettings = getLatestSettings();
 
         if (canGenerateLDevIDCertificateOnExpiration
                 && !policySettings.isIssueDevIdCertificateEnabled()) {
