@@ -1,0 +1,14 @@
+.form-check .form-check-input.label-text::after {
+    content: "DISABLED";
+    position: absolute;
+    font-size: 0.5rem;
+    font-weight: 300;
+    color: #a9a9a9;
+}
+
+.form-check .form-check-input.label-text:checked::after {
+    content: "ENABLED";
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #008000;
+}

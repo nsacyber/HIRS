@@ -3,18 +3,15 @@ package hirs.attestationca.portal.page.controllers;
 import hirs.attestationca.persist.entity.manager.PolicyRepository;
 import hirs.attestationca.persist.entity.userdefined.PolicySettings;
 import hirs.attestationca.portal.page.PageControllerTest;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import static hirs.attestationca.portal.page.Page.POLICY;
-import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasProperty;
 import static org.hamcrest.Matchers.is;
-import static org.junit.jupiter.api.Assertions.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -58,8 +55,8 @@ public class PolicyPageControllerTest extends PageControllerTest {
      */
     @Test
     public void verifySpringInitialized() {
-        assertNotNull(policyRepository);
-        assertNotNull(policySetting);
+        Assertions.assertNotNull(policyRepository);
+        Assertions.assertNotNull(policySetting);
     }
 
     /**

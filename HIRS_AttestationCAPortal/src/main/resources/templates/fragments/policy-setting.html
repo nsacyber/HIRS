@@ -1,0 +1,14 @@
+<div th:fragment="policy(id, inputClass, dataChildClass, label)" class="form-check form-switch p-0">
+    <div class="d-inline-flex flex-row-reverse gap-1">
+        <input th:class="'form-check-input ms-0 ' + ${inputClass}"
+               type="checkbox"
+               role="switch"
+               th:id="${id}"
+               onchange="toggleGroup(this)"
+               th:data-child-class="${dataChildClass}"
+               th:field="*{__${id}__}"/>
+        <label class="form-check-label" th:for="${id}">
+            <span th:text="${label}"/>
+        </label>
+    </div>
+</div>
