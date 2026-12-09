@@ -44,6 +44,15 @@ public class CoRimConfig {
      * @return The CBOR object representing the CoRIM.
      */
     public CBORItem build() {
+        if (id == null) {
+            throw new IllegalArgumentException("CoRIM id is required");
+        }
+        if (coswidTags != null) {
+            throw new IllegalArgumentException("CoRIM coswid-tags creation is not currently supported");
+        }
+        if (comidTags == null || comidTags.isEmpty()) {
+            throw new IllegalArgumentException("CoRIM comid-tags must contain at least one CoMID");
+        }
         // corim-map
         final List<CBORPair> corimMapPairs = new ArrayList<>();
         corimMapPairs.add(new CBORPair(new CBORInteger(0),
@@ -52,9 +61,8 @@ public class CoRimConfig {
         // CoMID tags
         if (comidTags != null) {
             comidTags.forEach(comidTag -> {
-                final CBORTaggedItem taggedComid = new CBORTaggedItem(506,
-                        comidTag.build()); // Tagged CoMID
-                tagList.add(new CBORByteArray(taggedComid.encode()));
+                tagList.add(new CBORTaggedItem(CoRim.TAGGED_CONCISE_MID_TAG,
+                        new CBORByteArray(comidTag.build().encode())));
             });
         }
         corimMapPairs.add(new CBORPair(new CBORInteger(1), new CBORItemList(tagList))); // tags
