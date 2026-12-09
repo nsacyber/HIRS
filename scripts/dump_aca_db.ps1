@@ -5,7 +5,8 @@
 
 .PARAMETER OutputDirectory
     Host directory in which to create a new aca-db-* export folder (default: current directory).
-    The folder contains hirs_db.sql, summary.txt, and certificates and manifests grouped by type.
+    The folder contains hirs_db.sql, summary.txt, certificates and manifests grouped by type,
+    and configl/ with the container's HIRS files (excluding embeddedtomcat).
     Missing names and filename collisions fall back to the hex-encoded database row ID.
 #>
 [CmdletBinding()]
@@ -43,6 +44,28 @@ function Export-AcaDatabase {
         finally { $process.Dispose() }
     }
     finally { $file.Dispose() }
+}
+
+function Export-AcaConfig {
+    param([string] $Directory)
+
+    # List the top-level entries so embeddedtomcat is never transferred to the host.
+    if ($platform -eq 'windows') {
+        $source = 'C:/ProgramData/hirs'
+        $entries = & $docker exec aca pwsh -NoProfile -NonInteractive -Command "Get-ChildItem -LiteralPath '$source' -Force -ErrorAction Stop | Select-Object -ExpandProperty Name"
+    }
+    else {
+        $source = '/etc/hirs'
+        $entries = & $docker exec aca find $source -mindepth 1 -maxdepth 1 -printf '%f\n'
+    }
+    if ($LASTEXITCODE -ne 0) { throw "Could not list ACA configuration in $source (exit code $LASTEXITCODE)." }
+
+    [void][IO.Directory]::CreateDirectory($Directory)
+    foreach ($entry in $entries) {
+        if ($entry -eq 'embeddedtomcat') { continue }
+        & $docker cp "aca:$source/$entry" $Directory
+        if ($LASTEXITCODE -ne 0) { throw "Could not copy $source/$entry (exit code $LASTEXITCODE)." }
+    }
 }
 
 function ConvertFrom-AcaHex {
@@ -210,7 +233,9 @@ try {
     Export-AcaDatabase (Join-Path $partialDirectory 'hirs_db.sql')
     $certificates = Export-AcaBlobs 'Certificate' 'certificateBytes' (Join-Path $partialDirectory 'certificates') $certificateTypes '.cer' -Certificates
     $manifests = Export-AcaBlobs 'ReferenceManifest' 'rimBytes' (Join-Path $partialDirectory 'manifests') $manifestTypes '.bin'
-    $result = "Exported hirs_db.sql, $certificates certificate(s), and $manifests manifest(s) to $exportDirectory"
+    Write-Summary 'Copying ACA configuration to configl/' Cyan
+    Export-AcaConfig (Join-Path $partialDirectory 'configl')
+    $result = "Exported hirs_db.sql, configl/, $certificates certificate(s), and $manifests manifest(s) to $exportDirectory"
     $summary.WriteLine($result)
     $summary.Dispose()
     $summary = $null
