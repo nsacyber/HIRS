@@ -1,6 +1,6 @@
 [versions]
 authleteCborVersion = "1.21"
-bouncyCastleVersion = "1.86"
+bouncyCastleVersion = "1.87"
 commonsCodecVersion = "1.23.0"
 commonsIoVersion = "2.22.0"
 commonsLang3Version = "3.21.0"

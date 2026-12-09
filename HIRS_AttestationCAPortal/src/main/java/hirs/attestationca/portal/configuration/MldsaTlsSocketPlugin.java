@@ -61,7 +61,8 @@ public class MldsaTlsSocketPlugin extends DefaultTlsSocketPlugin {
      * @throws SQLException if key manager initialization fails
      */
     @Override
-    public KeyManager[] getKeyManager(Configuration conf, ExceptionFactory exceptionFactory)
+    public KeyManager[] getKeyManager(final Configuration conf,
+                                      final ExceptionFactory exceptionFactory)
             throws SQLException {
         try {
             char[] password = conf.keyStorePassword().toCharArray();
@@ -77,7 +78,7 @@ public class MldsaTlsSocketPlugin extends DefaultTlsSocketPlugin {
             keyManagers = kmf.getKeyManagers();
             return keyManagers;
         } catch (IOException | GeneralSecurityException e) {
-            throw new SQLException( "Failed to initialize ML-DSA key manager", "08000", e);
+            throw new SQLException("Failed to initialize ML-DSA key manager", "08000", e);
         }
     }
 
@@ -92,8 +93,9 @@ public class MldsaTlsSocketPlugin extends DefaultTlsSocketPlugin {
      * @throws SQLException if the SSL mode is unsupported or initialization fails
      */
     @Override
-    public TrustManager[] getTrustManager(Configuration conf, ExceptionFactory exceptionFactory,
-                                          HostAddress hostAddress) throws SQLException {
+    public TrustManager[] getTrustManager(final Configuration conf,
+                                          final ExceptionFactory exceptionFactory,
+                                          final HostAddress hostAddress) throws SQLException {
         SslMode sslMode = hostAddress.sslMode == null ? conf.sslMode() : hostAddress.sslMode;
         if (sslMode != SslMode.VERIFY_CA && sslMode != SslMode.VERIFY_FULL) {
             throw new SQLException("ML-DSA requires VERIFY_CA or VERIFY_FULL", "08000");
@@ -113,7 +115,7 @@ public class MldsaTlsSocketPlugin extends DefaultTlsSocketPlugin {
             trustManagers = tmf.getTrustManagers();
             return trustManagers;
         } catch (IOException | GeneralSecurityException e) {
-            throw new SQLException( "Failed to initialize ML-DSA trust manager", "08000", e);
+            throw new SQLException("Failed to initialize ML-DSA trust manager", "08000", e);
         }
     }
 
@@ -126,7 +128,7 @@ public class MldsaTlsSocketPlugin extends DefaultTlsSocketPlugin {
      * @throws IOException if socket creation or TLS initialization fails
      */
     @Override
-    public SSLSocket createSocket(Socket socket, SSLSocketFactory sslSocketFactory)
+    public SSLSocket createSocket(final Socket socket, final SSLSocketFactory sslSocketFactory)
             throws IOException {
         try {
             SSLContext context = SSLContext.getInstance("TLSv1.3", "BCJSSE");
