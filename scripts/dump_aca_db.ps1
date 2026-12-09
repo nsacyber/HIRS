@@ -6,7 +6,7 @@
 .PARAMETER OutputDirectory
     Host directory in which to create a new aca-db-* export folder (default: current directory).
     The folder contains hirs_db.sql, summary.txt, certificates and manifests grouped by type,
-    and configl/ with the container's HIRS files (excluding embeddedtomcat).
+    and config/ with the container's HIRS files (excluding embeddedtomcat).
     Missing names and filename collisions fall back to the hex-encoded database row ID.
 #>
 [CmdletBinding()]
@@ -24,40 +24,88 @@ function Invoke-AcaSql {
     if ($LASTEXITCODE -ne 0) { throw "ACA database query failed (exit code $LASTEXITCODE): $Sql" }
 }
 
+function Save-DockerOutput {
+    param([string] $Arguments, [IO.Stream] $Destination, [string] $Operation)
+
+    # Copy native stdout directly so Windows PowerShell does not re-encode SQL or ZIP bytes.
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $docker
+    $startInfo.Arguments = $Arguments
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardOutput = $true
+    $process = [Diagnostics.Process]::Start($startInfo)
+    try {
+        $process.StandardOutput.BaseStream.CopyTo($Destination)
+        $process.WaitForExit()
+        if ($process.ExitCode -ne 0) { throw "$Operation failed (exit code $($process.ExitCode))." }
+    }
+    finally { $process.Dispose() }
+}
+
 function Export-AcaDatabase {
     param([string] $Path)
 
-    # Copy native stdout directly so Windows PowerShell does not re-encode the SQL dump.
-    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
-    $startInfo.FileName = $docker
-    $startInfo.Arguments = 'exec -e MYSQL_PWD aca mysqldump -u hirs_db --single-transaction --quick --hex-blob --no-tablespaces --max-allowed-packet=1G hirs_db'
-    $startInfo.UseShellExecute = $false
-    $startInfo.RedirectStandardOutput = $true
     $file = [IO.File]::Create($Path)
     try {
-        $process = [Diagnostics.Process]::Start($startInfo)
-        try {
-            $process.StandardOutput.BaseStream.CopyTo($file)
-            $process.WaitForExit()
-            if ($process.ExitCode -ne 0) { throw "mysqldump failed (exit code $($process.ExitCode))." }
-        }
-        finally { $process.Dispose() }
+        Save-DockerOutput 'exec -e MYSQL_PWD aca mysqldump -u hirs_db --single-transaction --quick --hex-blob --no-tablespaces --max-allowed-packet=1G hirs_db' $file 'mysqldump'
     }
     finally { $file.Dispose() }
+}
+
+function Export-WindowsAcaConfig {
+    param([string] $Directory)
+
+    # ZIP creation supports a non-seekable stream. No temporary files are needed in the container.
+    $command = @'
+$ErrorActionPreference = 'Stop'
+$root = 'C:\ProgramData\hirs'
+$output = [Console]::OpenStandardOutput()
+$zip = [IO.Compression.ZipArchive]::new($output, [IO.Compression.ZipArchiveMode]::Create)
+try {
+    Get-ChildItem -LiteralPath $root -Force | Where-Object { $_.Name -ne 'embeddedtomcat' } |
+        ForEach-Object {
+            $_
+            if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -Recurse -Force }
+        } | ForEach-Object {
+            $name = $_.FullName.Substring($root.Length + 1).Replace('\', '/')
+            if ($_.PSIsContainer) { [void]$zip.CreateEntry("$name/"); return }
+
+            # Allow the running ACA to keep writing to its logs during the export.
+            $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+            $file = [IO.File]::Open($_.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, $share)
+            try {
+                $entry = $zip.CreateEntry($name).Open()
+                try { $file.CopyTo($entry) }
+                finally { $entry.Dispose() }
+            }
+            finally { $file.Dispose() }
+        }
+}
+finally { $zip.Dispose() }
+'@
+    $encodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archivePath = "$Directory.zip"
+    $archive = [IO.File]::Open($archivePath, [IO.FileMode]::CreateNew)
+    try {
+        try {
+            Save-DockerOutput "exec aca pwsh -NoProfile -NonInteractive -EncodedCommand $encodedCommand" $archive 'Windows ACA configuration export'
+        }
+        finally { $archive.Dispose() }
+        [IO.Compression.ZipFile]::ExtractToDirectory($archivePath, $Directory)
+    }
+    finally { [IO.File]::Delete($archivePath) }
 }
 
 function Export-AcaConfig {
     param([string] $Directory)
 
-    # List the top-level entries so embeddedtomcat is never transferred to the host.
     if ($platform -eq 'windows') {
-        $source = 'C:/ProgramData/hirs'
-        $entries = & $docker exec aca pwsh -NoProfile -NonInteractive -Command "Get-ChildItem -LiteralPath '$source' -Force -ErrorAction Stop | Select-Object -ExpandProperty Name"
+        Export-WindowsAcaConfig $Directory
+        return
     }
-    else {
-        $source = '/etc/hirs'
-        $entries = & $docker exec aca find $source -mindepth 1 -maxdepth 1 -printf '%f\n'
-    }
+    $source = '/etc/hirs'
+    $entries = & $docker exec aca find $source -mindepth 1 -maxdepth 1 -printf '%f\n'
     if ($LASTEXITCODE -ne 0) { throw "Could not list ACA configuration in $source (exit code $LASTEXITCODE)." }
 
     [void][IO.Directory]::CreateDirectory($Directory)
@@ -233,9 +281,9 @@ try {
     Export-AcaDatabase (Join-Path $partialDirectory 'hirs_db.sql')
     $certificates = Export-AcaBlobs 'Certificate' 'certificateBytes' (Join-Path $partialDirectory 'certificates') $certificateTypes '.cer' -Certificates
     $manifests = Export-AcaBlobs 'ReferenceManifest' 'rimBytes' (Join-Path $partialDirectory 'manifests') $manifestTypes '.bin'
-    Write-Summary 'Copying ACA configuration to configl/' Cyan
-    Export-AcaConfig (Join-Path $partialDirectory 'configl')
-    $result = "Exported hirs_db.sql, configl/, $certificates certificate(s), and $manifests manifest(s) to $exportDirectory"
+    Write-Summary 'Copying ACA configuration to config/' Cyan
+    Export-AcaConfig (Join-Path $partialDirectory 'config')
+    $result = "Exported hirs_db.sql, config/, $certificates certificate(s), and $manifests manifest(s) to $exportDirectory"
     $summary.WriteLine($result)
     $summary.Dispose()
     $summary = $null
