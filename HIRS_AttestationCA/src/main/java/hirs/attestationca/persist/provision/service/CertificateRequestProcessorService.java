@@ -531,7 +531,7 @@ public class CertificateRequestProcessorService {
             x509v3CertificateBuilder.addExtension(Extension.basicConstraints, true, new BasicConstraints(false));
 
             ContentSigner signer =
-                    new JcaContentSignerBuilder(getSignatureAlgorithm()).setProvider("BC").build(getSigningKey());
+                    new JcaContentSignerBuilder(getSignatureAlgorithm()).setProvider("BC").build(privateKey);
 
             X509CertificateHolder holder = x509v3CertificateBuilder.build(signer);
 
@@ -544,29 +544,32 @@ public class CertificateRequestProcessorService {
 
     /**
      * Adapts native ML-DSA keys for BC signing, preserving already-compatible keys.
-     * Native JKS loading is retained; BC provides the X.509 construction API absent from the public JDK APIs.
+     * Native JKS loading is retained; BC provides the X.509 construction API
+     * absent from the public JDK APIs.
      *
      * @param key configured ACA signing key
      * @return key compatible with the existing signing path
      */
     private static PrivateKey normalizeSigningKey(final PrivateKey key) {
-        if (key instanceof MLDSAPrivateKey
-                || !("ML-DSA".equalsIgnoreCase(key.getAlgorithm())
-                || key.getAlgorithm().startsWith("ML-DSA-"))) {
+        if (key instanceof MLDSAPrivateKey || !key.getAlgorithm().startsWith("ML-DSA")) {
             return key;
         }
-
-        // JKS may reconstruct a JDK-native key that BC's signer cannot use directly.
         try {
+            byte[] encoded = key.getEncoded();
+            if (encoded == null) {
+                throw new IllegalArgumentException("ML-DSA private key is not exportable");
+            }
             return KeyFactory.getInstance("ML-DSA", "BC")
-                    .generatePrivate(new PKCS8EncodedKeySpec(key.getEncoded()));
+                    .generatePrivate(new PKCS8EncodedKeySpec(encoded));
         } catch (GeneralSecurityException | IllegalArgumentException exception) {
-            throw new CertificateProcessingException("Could not normalize the ML-DSA ACA private key", exception);
+            throw new CertificateProcessingException(
+                    "Could not normalize the ML-DSA ACA private key", exception);
         }
     }
 
     /**
-     * Returns a string representation of the signature algorithm that will be used with the provided private key.
+     * Returns a string representation of the signature algorithm that
+     * will be used with the provided private key.
      *
      * @return signature algorithm associated with the private key
      */
@@ -575,28 +578,10 @@ public class CertificateRequestProcessorService {
             return "SHA256WithRSA";
         } else if (privateKey instanceof ECPrivateKey) {
             return "SHA256withECDSA";
-        } else if (privateKey instanceof MLDSAPrivateKey
-                || privateKey.getAlgorithm().startsWith("ML-DSA")) {
-            return "ML-DSA";
+        } else if (privateKey instanceof MLDSAPrivateKey mldsaKey) {
+            return mldsaKey.getParameterSpec().getName();
         }
-        throw new IllegalArgumentException("Unsupported private key type: " + privateKey.getClass().getName());
-    }
-
-    private PrivateKey getSigningKey() {
-        if (!privateKey.getAlgorithm().startsWith("ML-DSA")
-                || privateKey instanceof MLDSAPrivateKey) {
-            return privateKey;
-        }
-        try {
-            byte[] encoded = privateKey.getEncoded();
-            if (encoded == null) {
-                throw new IllegalArgumentException("ML-DSA private key is not exportable");
-            }
-            KeyFactory keyFactory = KeyFactory.getInstance("ML-DSA", "BC");
-            return keyFactory.generatePrivate(new PKCS8EncodedKeySpec(encoded));
-        } catch (GeneralSecurityException exception) {
-            throw new IllegalArgumentException(
-                    "Unable to convert ML-DSA private key to Bouncy Castle format", exception);
-        }
+        throw new IllegalArgumentException(
+                "Unsupported private key type: " + privateKey.getClass().getName());
     }
 }

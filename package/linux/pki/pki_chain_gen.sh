@@ -315,10 +315,21 @@ create_cert_chain () {
    openssl verify -CAfile "$TRUST_STORE_FILE" $RIM_SIGNER.pem | tee -a "$LOG_FILE"
 
    # Make JKS files for the mysql DB connector. P12 first then JKS...
-   openssl pkcs12 -export -in $DB_CLIENT.pem -inkey $DB_CLIENT.key \
-        -aes256 -macalg SHA256 -keypbe AES-256-CBC -certpbe AES-256-CBC \
-        -passin pass:$PASS -passout pass:$PASS \
-        -name "mysqlclientkey" -out $DB_CLIENT.p12 >> "$LOG_FILE" 2>&1
+   if [ "$ASYM_ALG" == "mldsa" ]; then
+       openssl pkcs12 -export \
+            -in "$DB_CLIENT.pem" \
+            -inkey "$DB_CLIENT.key" \
+            -certfile "$TRUST_STORE_FILE" \
+            -macalg SHA256 -keypbe AES-256-CBC -certpbe AES-256-CBC \
+            -passin pass:"$PASS" -passout pass:"$PASS" \
+            -name "mysqlclientkey" \
+            -out "$DB_CLIENT.p12" >> "$LOG_FILE" 2>&1
+   else
+       openssl pkcs12 -export -in $DB_CLIENT.pem -inkey $DB_CLIENT.key \
+            -aes256 -macalg SHA256 -keypbe AES-256-CBC -certpbe AES-256-CBC \
+            -passin pass:$PASS -passout pass:$PASS \
+            -name "mysqlclientkey" -out $DB_CLIENT.p12 >> "$LOG_FILE" 2>&1
+   fi
 
    keytool -importkeystore -srckeystore $DB_CLIENT.p12 -srcstoretype PKCS12 \
          -srcstorepass $PASS -destkeystore $DB_CLIENT.jks -deststoretype JKS -deststorepass $PASS >> "$LOG_FILE" 2>&1

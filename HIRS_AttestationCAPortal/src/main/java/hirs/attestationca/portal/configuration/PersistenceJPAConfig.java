@@ -3,6 +3,7 @@ package hirs.attestationca.portal.configuration;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.jsse.provider.BouncyCastleJsseProvider;
 import org.springframework.beans.factory.BeanInitializationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -130,9 +131,9 @@ public class PersistenceJPAConfig {
      * application context.
      */
     @PostConstruct
-    void initialize() {
-        // ensure that Bouncy Castle is registered as a security provider
+    public void initialize() {
         Security.addProvider(new BouncyCastleProvider());
+        Security.addProvider(new BouncyCastleJsseProvider("BC"));
     }
 
     /**
