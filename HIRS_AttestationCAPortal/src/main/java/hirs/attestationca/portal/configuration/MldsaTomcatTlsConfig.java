@@ -9,6 +9,7 @@ import org.apache.tomcat.util.net.SSLUtil;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.jsse.provider.BouncyCastleJsseProvider;
 
+import org.bouncycastle.tls.SignatureScheme;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +18,10 @@ import org.springframework.core.env.Environment;
 import javax.net.ssl.KeyManager;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLEngine;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLServerSocketFactory;
+import javax.net.ssl.SSLSessionContext;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509KeyManager;
@@ -27,12 +32,15 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyFactory;
+import java.security.KeyManagementException;
 import java.security.KeyStore;
 import java.security.PrivateKey;
+import java.security.SecureRandom;
 import java.security.Security;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.cert.X509Certificate;
 import java.util.Locale;
 
 /**
@@ -78,9 +86,6 @@ public class MldsaTomcatTlsConfig
         }
         Security.addProvider(new BouncyCastleProvider());
         Security.addProvider(new BouncyCastleJsseProvider("BC"));
-        System.setProperty(
-                "jdk.tls.server.SignatureSchemes",
-                "mldsa65,mldsa44,mldsa87");
         factory.addConnectorCustomizers(connector -> {
             try {
                 org.apache.tomcat.util.net.SSLContext context = createMldsaContext(alias);
@@ -179,6 +184,72 @@ public class MldsaTomcatTlsConfig
 
         SSLContext context = SSLContext.getInstance("TLSv1.3", "BCJSSE");
         context.init(new KeyManager[]{keyManager}, new TrustManager[]{trustManager}, null);
-        return SSLUtil.createSSLContext(context, keyManager, trustManager);
+        return new MldsaSslContext(SSLUtil.createSSLContext(context, keyManager, trustManager));
+    }
+
+    /**
+     * Wraps a Tomcat TLS context to enable ML-DSA signature schemes
+     * without modifying JVM-wide system properties.
+     */
+    private static final class MldsaSslContext implements org.apache.tomcat.util.net.SSLContext {
+
+        private final org.apache.tomcat.util.net.SSLContext delegate;
+
+        private MldsaSslContext(
+                final org.apache.tomcat.util.net.SSLContext delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public SSLEngine createSSLEngine() {
+            SSLEngine engine = delegate.createSSLEngine();
+            if (System.getProperty("jdk.tls.server.SignatureSchemes") == null) {
+                SSLParameters parameters = engine.getSSLParameters();
+                parameters.setSignatureSchemes(new String[]{
+                        SignatureScheme.getName(SignatureScheme.mldsa65),
+                        SignatureScheme.getName(SignatureScheme.mldsa44),
+                        SignatureScheme.getName(SignatureScheme.mldsa87)
+                });
+                engine.setSSLParameters(parameters);
+            }
+            return engine;
+        }
+
+        @Override
+        public void init(final KeyManager[] kms,
+                         final TrustManager[] tms,
+                         final SecureRandom sr) throws KeyManagementException {
+            delegate.init(kms, tms, sr);
+        }
+
+        @Override
+        public void destroy() {
+            delegate.destroy();
+        }
+
+        @Override
+        public SSLSessionContext getServerSessionContext() {
+            return delegate.getServerSessionContext();
+        }
+
+        @Override
+        public SSLServerSocketFactory getServerSocketFactory() {
+            return delegate.getServerSocketFactory();
+        }
+
+        @Override
+        public SSLParameters getSupportedSSLParameters() {
+            return delegate.getSupportedSSLParameters();
+        }
+
+        @Override
+        public X509Certificate[] getCertificateChain(final String alias) {
+            return delegate.getCertificateChain(alias);
+        }
+
+        @Override
+        public X509Certificate[] getAcceptedIssuers() {
+            return delegate.getAcceptedIssuers();
+        }
     }
 }
