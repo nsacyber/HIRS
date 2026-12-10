@@ -13,11 +13,13 @@ import java.sql.SQLException;
 import javax.net.ssl.KeyManager;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 
+import org.bouncycastle.tls.SignatureScheme;
 import org.mariadb.jdbc.Configuration;
 import org.mariadb.jdbc.HostAddress;
 import org.mariadb.jdbc.export.ExceptionFactory;
@@ -29,14 +31,6 @@ import org.mariadb.jdbc.plugin.tls.main.DefaultTlsSocketPlugin;
  * through Bouncy Castle JSSE.
  */
 public class MldsaTlsSocketPlugin extends DefaultTlsSocketPlugin {
-
-    static {
-        // Enable ML-DSA signature schemes for TLS client authentication.
-        // BCJSSE does not enable these schemes by default.
-        System.setProperty(
-                "jdk.tls.client.SignatureSchemes",
-                "mldsa65,mldsa44,mldsa87");
-    }
 
     private KeyManager[] keyManagers;
     private TrustManager[] trustManagers;
@@ -121,6 +115,8 @@ public class MldsaTlsSocketPlugin extends DefaultTlsSocketPlugin {
 
     /**
      * Creates a BCJSSE TLS 1.3 socket using the initialized key and trust managers.
+     * Enable ML-DSA signature schemes for this TLS connection only when no explicit
+     * JVM configuration is provided
      *
      * @param socket the underlying network socket
      * @param sslSocketFactory the default socket factory, unused by this plugin
@@ -133,7 +129,17 @@ public class MldsaTlsSocketPlugin extends DefaultTlsSocketPlugin {
         try {
             SSLContext context = SSLContext.getInstance("TLSv1.3", "BCJSSE");
             context.init(keyManagers, trustManagers, null);
-            return super.createSocket(socket, context.getSocketFactory());
+            SSLSocket sslSocket = super.createSocket(socket, context.getSocketFactory());
+            if (System.getProperty("jdk.tls.client.SignatureSchemes") == null) {
+                SSLParameters parameters = sslSocket.getSSLParameters();
+                parameters.setSignatureSchemes(new String[]{
+                        SignatureScheme.getName(SignatureScheme.mldsa65),
+                        SignatureScheme.getName(SignatureScheme.mldsa44),
+                        SignatureScheme.getName(SignatureScheme.mldsa87)
+                });
+                sslSocket.setSSLParameters(parameters);
+            }
+            return sslSocket;
         } catch (GeneralSecurityException e) {
             throw new IOException("Failed to initialize ML-DSA TLS socket", e);
         }
