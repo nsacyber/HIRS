@@ -61,7 +61,7 @@
     {
       "entity-name": "ACME Inc.",
       "reg-id": "https://testing",
-      "role": [ 0, 1 ]
+      "role": [ 1, 2 ]
     }
   ]
 }

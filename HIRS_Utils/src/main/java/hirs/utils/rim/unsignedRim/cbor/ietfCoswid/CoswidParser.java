@@ -35,6 +35,7 @@ import static hirs.utils.rim.unsignedRim.cbor.ietfCoswid.CoswidItems.FS_NAME_INT
 public class CoswidParser {
     private static final int COSWID_MAP = 0;
     private static final int ENTITY_MAP = CoswidItems.ENTITY_INT;
+    private static final int BINARY_TAG_ID_LENGTH = 16;
     private final List<String> path = new ArrayList<>();
     /**
      * Coswid object.
@@ -89,13 +90,24 @@ public class CoswidParser {
             // concise-swid-tag map
             nonpayloadParsedDataOneline += " concise-swid-tag: => ";
             nonpayloadParsedDataPretty += "concise-swid-tag:\n";
-            if (rootNode.path(Integer.toString(CoswidItems.TAG_ID_INT)).binaryValue() == null) {
+            JsonNode tagIdNode = rootNode.path(Integer.toString(CoswidItems.TAG_ID_INT));
+            if (tagIdNode.isMissingNode()) {
                 coswid.setSwidTagId("unspecified");
-            } else {
-                byte[] tagBytes = rootNode.path(Integer.toString(CoswidItems.TAG_ID_INT)).binaryValue();
+                coswid.setTagId("unspecified");
+            } else if (tagIdNode.isTextual()) {
+                coswid.setTagId(tagIdNode.textValue());
+            } else if (tagIdNode.isBinary()) {
+                byte[] tagBytes = tagIdNode.binaryValue();
+                if (tagBytes.length != BINARY_TAG_ID_LENGTH) {
+                    throw new IllegalArgumentException("CoSWID binary tag-id must be exactly "
+                            + BINARY_TAG_ID_LENGTH + " bytes; found " + tagBytes.length + " bytes");
+                }
                 UUID tagUuid = CborTagProcessor.bytesToUUID(tagBytes);
                 String tag = tagUuid.toString();
                 coswid.setTagId(tag);
+            } else {
+                throw new IllegalArgumentException("CoSWID tag-id must be a text string or a 16-byte byte string; "
+                        + "found " + tagIdNode.getNodeType());
             }
             buildString(CoswidItems.TAG_ID_INT, coswid.getTagId());
             coswid.setSoftwareName(parseString(COSWID_MAP, CoswidItems.SOFTWARE_NAME_INT));

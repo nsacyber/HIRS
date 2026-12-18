@@ -34,13 +34,19 @@ public class CoRimEntityMap {
      * @return The CBOR representation of a corim-entity-map.
      */
     public CBORPairList build() {
+        if (role == null || role.isEmpty()
+                || role.stream().anyMatch(value -> value == null || (value != 1 && value != 2))) {
+            throw new IllegalArgumentException("CoRIM entity role must contain supported roles");
+        }
         final List<CBORPair> pairs = new ArrayList<>();
         pairs.add(new CBORPair(new CBORInteger(0), new CBORString(entityName))); // entity-name
-        final CBORTaggedItem regIdURI = new CBORTaggedItem(CORIM_REG_ID_TAG,
-                new CBORString(regId)); // reg-id (URI tag)
-        pairs.add(new CBORPair(new CBORInteger(1), regIdURI)); // reg-id
+        if (regId != null) {
+            final CBORTaggedItem regIdURI = new CBORTaggedItem(CORIM_REG_ID_TAG,
+                    new CBORString(regId)); // reg-id (URI tag)
+            pairs.add(new CBORPair(new CBORInteger(1), regIdURI)); // reg-id
+        }
         final CBORItemList roleList = (CBORItemList) new CBORizer().cborize(role);
-        pairs.add(new CBORPair(new CBORInteger(2), roleList)); // reg-id
+        pairs.add(new CBORPair(new CBORInteger(2), roleList)); // role
         return new CBORPairList(pairs);
     }
 

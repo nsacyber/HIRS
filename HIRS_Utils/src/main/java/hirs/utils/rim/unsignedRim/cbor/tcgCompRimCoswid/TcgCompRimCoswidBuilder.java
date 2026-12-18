@@ -66,17 +66,23 @@ public class TcgCompRimCoswidBuilder extends CoswidBuilder {
      */
     @Override
     protected void writeSoftwareMetaExtensions(final ByteArrayOutputStream out) {
-
-        addStringAttribute(tcRim.getCrimBindingSpec(),
-                TcgCompRimCoswid.CRIM_BINDING_SPEC_INT, out);
-        addStringAttribute(tcRim.getCrimBindingSpecVersion(),
-                TcgCompRimCoswid.CRIM_BINDING_SPEC_VERSION_INT, out);
-        addStringAttribute(tcRim.getCrimPayloadType(),
-                TcgCompRimCoswid.CRIM_PAYLOAD_TYPE_INT, out);
-        addStringAttribute(tcRim.getCrimComponentManufacturer(),
-                TcgCompRimCoswid.CRIM_COMPONENT_MANUFACTURER_INT, out);
-        addStringAttribute(tcRim.getCrimComponentManufacturerId(),
-                TcgCompRimCoswid.CRIM_COMPONENT_MANUFACTURER_ID_INT, out);
+        try {
+            cborGen.writeFieldId(TcgCompRimCoswid.CRIM_TCG_COMPONENT_RIM_SW_META_INT);
+            cborGen.writeStartObject();
+            addStringAttribute(tcRim.getCrimBindingSpec(),
+                    TcgCompRimCoswid.CRIM_BINDING_SPEC_INT, out);
+            addStringAttribute(tcRim.getCrimBindingSpecVersion(),
+                    TcgCompRimCoswid.CRIM_BINDING_SPEC_VERSION_INT, out);
+            addStringAttribute(tcRim.getCrimPayloadType(),
+                    TcgCompRimCoswid.CRIM_PAYLOAD_TYPE_INT, out);
+            addStringAttribute(tcRim.getCrimComponentManufacturer(),
+                    TcgCompRimCoswid.CRIM_COMPONENT_MANUFACTURER_INT, out);
+            addStringAttribute(tcRim.getCrimComponentManufacturerId(),
+                    TcgCompRimCoswid.CRIM_COMPONENT_MANUFACTURER_ID_INT, out);
+            cborGen.writeEndObject();
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     /**

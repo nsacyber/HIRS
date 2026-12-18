@@ -34,10 +34,8 @@ import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.security.KeyFactory;
 import java.security.PublicKey;
 import java.security.interfaces.ECPublicKey;
-import java.security.spec.X509EncodedKeySpec;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -134,31 +132,15 @@ public final class CertificateStringMapBuilder {
                 data.put("encodedPublicKey",
                         Arrays.toString(certificate.getEncodedPublicKey()));
                 data.put("publicKeyAlgorithm", certificate.getPublicKeyAlgorithm());
-                byte[] encodedPublicKey = certificate.getEncodedPublicKey();
                 try {
-                    X509EncodedKeySpec keySpec = new X509EncodedKeySpec(encodedPublicKey);
-                    PublicKey publicKey = null;
-                    // Attempt EC
-                    try {
-                        KeyFactory ecFactory = KeyFactory.getInstance("EC");
-                        publicKey = ecFactory.generatePublic(keySpec);
-                    } catch (Exception ignore) {
-                    }
-                    // If no EC then RSA
-                    if (publicKey == null) {
-                        KeyFactory rsaFactory = KeyFactory.getInstance("RSA");
-                        publicKey = rsaFactory.generatePublic(keySpec);
-                    }
-                    // Get public key size
-                    if (publicKey != null) {
-                        String keySizeStr;
-                        if (publicKey instanceof ECPublicKey ecKey) {
-                            keySizeStr =
-                                    Integer.toString(ecKey.getParams().getCurve().getField().getFieldSize());
-                        } else {
-                            keySizeStr = String.valueOf(certificate.getPublicKeySize());
-                        }
-                        data.put("publicKeySize", keySizeStr);
+                    PublicKey publicKey = certificate.getX509Certificate().getPublicKey();
+                    if (publicKey instanceof ECPublicKey ecKey) {
+                        data.put("publicKeySize",
+                                Integer.toString(ecKey.getParams().getCurve()
+                                        .getField().getFieldSize()));
+                    } else {
+                        data.put("publicKeySize",
+                                String.valueOf(certificate.getPublicKeySize()));
                     }
                 } catch (Exception e) {
                     log.error("Failed to parse public key from certificate", e);

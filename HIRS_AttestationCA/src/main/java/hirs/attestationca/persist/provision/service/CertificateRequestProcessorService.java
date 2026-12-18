@@ -544,29 +544,32 @@ public class CertificateRequestProcessorService {
 
     /**
      * Adapts native ML-DSA keys for BC signing, preserving already-compatible keys.
-     * Native JKS loading is retained; BC provides the X.509 construction API absent from the public JDK APIs.
+     * Native JKS loading is retained; BC provides the X.509 construction API
+     * absent from the public JDK APIs.
      *
      * @param key configured ACA signing key
      * @return key compatible with the existing signing path
      */
     private static PrivateKey normalizeSigningKey(final PrivateKey key) {
-        if (key instanceof MLDSAPrivateKey
-                || !("ML-DSA".equalsIgnoreCase(key.getAlgorithm())
-                || key.getAlgorithm().startsWith("ML-DSA-"))) {
+        if (key instanceof MLDSAPrivateKey || !key.getAlgorithm().startsWith("ML-DSA")) {
             return key;
         }
-
-        // JKS may reconstruct a JDK-native key that BC's signer cannot use directly.
         try {
+            byte[] encoded = key.getEncoded();
+            if (encoded == null) {
+                throw new IllegalArgumentException("ML-DSA private key is not exportable");
+            }
             return KeyFactory.getInstance("ML-DSA", "BC")
-                    .generatePrivate(new PKCS8EncodedKeySpec(key.getEncoded()));
+                    .generatePrivate(new PKCS8EncodedKeySpec(encoded));
         } catch (GeneralSecurityException | IllegalArgumentException exception) {
-            throw new CertificateProcessingException("Could not normalize the ML-DSA ACA private key", exception);
+            throw new CertificateProcessingException(
+                    "Could not normalize the ML-DSA ACA private key", exception);
         }
     }
 
     /**
-     * Returns a string representation of the signature algorithm that will be used with the provided private key.
+     * Returns a string representation of the signature algorithm that
+     * will be used with the provided private key.
      *
      * @return signature algorithm associated with the private key
      */
@@ -575,9 +578,10 @@ public class CertificateRequestProcessorService {
             return "SHA256WithRSA";
         } else if (privateKey instanceof ECPrivateKey) {
             return "SHA256withECDSA";
-        } else if (privateKey instanceof MLDSAPrivateKey) {
-            return "ML-DSA";
+        } else if (privateKey instanceof MLDSAPrivateKey mldsaKey) {
+            return mldsaKey.getParameterSpec().getName();
         }
-        throw new IllegalArgumentException("Unsupported private key type: " + privateKey.getClass().getName());
+        throw new IllegalArgumentException(
+                "Unsupported private key type: " + privateKey.getClass().getName());
     }
 }
