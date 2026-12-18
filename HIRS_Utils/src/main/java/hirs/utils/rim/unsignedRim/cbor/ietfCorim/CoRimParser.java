@@ -135,9 +135,9 @@ public class CoRimParser extends CoRim {
 
             final Map<Object, Object> corimMap = corimItems.parse();
             status = "Process CoRim dependent-rims";
-            final List<?> dependantRims = (List<?>) corimMap.get(CoRimItems.CORIM_LOCATOR_MAP_INT);
-            if (dependantRims != null) {
-                for (final Object locatorItem : dependantRims) {
+            final List<?> dependentRimMaps = (List<?>) corimMap.get(CoRimItems.CORIM_LOCATOR_MAP_INT);
+            if (dependentRimMaps != null) {
+                for (final Object locatorItem : dependentRimMaps) {
                     final Map<?, ?> locator = (Map<?, ?>) locatorItem;
                     final String uri = locator.get(0) == null ? null : locator.get(0).toString();
                     int uriDigestAlg = 0;
@@ -197,15 +197,19 @@ public class CoRimParser extends CoRim {
                     }
                 }
                 final Map<?, ?> corimEntityMap = (Map<?, ?>) entityMaps.get(0);
-                setEntityName(corimEntityMap.get(0).toString());
+                if (corimEntityMap.get(0) != null) {
+                    setEntityName(corimEntityMap.get(0).toString());
+                }
                 if (corimEntityMap.get(1) != null) {
                     setEntityRegId(corimEntityMap.get(1).toString());
                 }
-                final List<String> roleNames = new ArrayList<>();
-                for (final Object role : (List<?>) corimEntityMap.get(2)) {
-                    roleNames.add(((Number) role).intValue() == 1 ? "manifest-creator" : "manifest-signer");
+                if (corimEntityMap.get(2) != null) {
+                    final List<String> roleNames = new ArrayList<>();
+                    for (final Object role : (List<?>) corimEntityMap.get(2)) {
+                        roleNames.add(((Number) role).intValue() == 1 ? "manifest-creator" : "manifest-signer");
+                    }
+                    setEntityRole(String.join(", ", roleNames));
                 }
-                setEntityRole(String.join(", ", roleNames));
             }
         } catch (final RuntimeException | IOException e) {
             throw new IllegalArgumentException("Error parsing CoRim data: " + status + ": " + e.getMessage(), e);
@@ -367,5 +371,33 @@ public class CoRimParser extends CoRim {
      */
     public List<Measurement> getMeasurements() {
         return new ArrayList<>(measurements);
+    }
+    
+    /**
+     * Returns the CoMID tags nested in this CoRIM's {@code concise-tag-type-choice} (CBOR tag 506).
+     *
+     * @return a defensive copy of the CoMID list
+     */
+    public List<Comid> getComidList() {
+        return new ArrayList<>(comidList);
+    }
+
+    /**
+     * Returns the CoSWID tags nested in this CoRIM's {@code concise-tag-type-choice} (CBOR tag 505).
+     *
+     * @return a defensive copy of the CoSWID list
+     */
+    public List<Coswid> getCowidList() {
+        return new ArrayList<>(coswidList);
+    }
+
+    /**
+     * Returns the parsed {@code dependent-rims} entries as {@code [uri, digestAlgId, digestBytes]} triples.
+     * <p>Note: this shadows {@link CoRim#getDependentRims()}, which is not populated by the parser.
+     *
+     * @return a defensive copy of the dependent-RIM locator list
+     */
+    public List<Object[]> getDependentRimList() {
+        return new ArrayList<>(dependentRims);
     }
 }

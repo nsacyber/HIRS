@@ -7,10 +7,12 @@ import hirs.attestationca.persist.entity.userdefined.DataTablesColumn;
 import hirs.attestationca.persist.entity.userdefined.DownloadFile;
 import hirs.attestationca.persist.entity.userdefined.ReferenceManifest;
 import hirs.attestationca.persist.entity.userdefined.rim.BaseReferenceManifest;
+import hirs.attestationca.persist.entity.userdefined.rim.CoRimReferenceManifest;
 import hirs.attestationca.persist.entity.userdefined.rim.ComponentReferenceManifest;
 import hirs.attestationca.persist.entity.userdefined.rim.ReferenceDigestValue;
 import hirs.attestationca.persist.entity.userdefined.rim.SupportReferenceManifest;
 import hirs.attestationca.persist.service.util.PredicateFactory;
+import hirs.utils.rim.unsignedRim.common.measurement.Measurement;
 import hirs.utils.tpm.eventlog.TCGEventLog;
 import hirs.utils.tpm.eventlog.TpmPcrEvent;
 import jakarta.persistence.EntityManager;
@@ -36,6 +38,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -60,20 +63,22 @@ public class ReferenceManifestPageService {
      * Regex pattern used to identify base RIM files with a `.swidtag` extension.
      */
     public static final String BASE_RIM_FILE_PATTERN = "([^/\\\\]+\\.(?i)swidtag)$";
-//    public static final String BASE_RIM_FILE_PATTERN = "(\\S+(\\.(?i)swidtag)$)";
 
     /**
      * Regex pattern used to identify supported RIM-related files, with extensions
      * including: .rimpcr, .rimel, .bin. .log.
      */
     public static final String SUPPORT_RIM_FILE_PATTERN = "(\\S+[^/\\\\]+\\.(?i)(rimpcr|rimel|bin|log))$";
-//    public static final String SUPPORT_RIM_FILE_PATTERN = "(\\S+(\\.(?i)(rimpcr|rimel|bin|log))$)";
 
     /**
      * Regex pattern used to identify supported RIM-related files, with a '.coswid' extension.
      */
     public static final String COMPONENT_RIM_FILE_PATTERN = "([^/\\\\]+\\.(?i)coswid)$";
-//    public static final String COMPONENT_RIM_FILE_PATTERN = "(\\S+(\\.(?i)coswid)$)";
+
+    /**
+     * Regex pattern used to identify supported RIM-related files, with a '.corim' extension.
+     */
+    public static final String CORIM_FILE_PATTERN = "([^/\\\\]+\\.(?i)corim)$";
 
     /**
      * Constructor for the Reference Manifest Page Service.
@@ -249,7 +254,7 @@ public class ReferenceManifestPageService {
     public Page<ReferenceManifest> findAllBaseAndSupportRIMS(final Pageable pageable) {
         return referenceManifestRepository.findByClassIn(
                 List.of(BaseReferenceManifest.class, SupportReferenceManifest.class,
-                ComponentReferenceManifest.class), pageable);
+                ComponentReferenceManifest.class, CoRimReferenceManifest.class), pageable);
     }
 
     /**
@@ -305,7 +310,8 @@ public class ReferenceManifestPageService {
         final List<ReferenceManifest> referenceManifestList =
                 allRIMs.stream().filter(rim ->
                                 rim instanceof BaseReferenceManifest || rim instanceof SupportReferenceManifest
-                                        || rim instanceof ComponentReferenceManifest)
+                                        || rim instanceof ComponentReferenceManifest
+                                        || rim instanceof CoRimReferenceManifest)
                         .toList();
 
         String zipFileName;
@@ -383,10 +389,12 @@ public class ReferenceManifestPageService {
         final Pattern baseRimPattern = Pattern.compile(BASE_RIM_FILE_PATTERN);
         final Pattern supportRimPattern = Pattern.compile(SUPPORT_RIM_FILE_PATTERN);
         final Pattern componentRimPattern = Pattern.compile(COMPONENT_RIM_FILE_PATTERN);
+        final Pattern corimPattern = Pattern.compile(CORIM_FILE_PATTERN);
 
         List<BaseReferenceManifest> baseRims = new ArrayList<>();
         List<SupportReferenceManifest> supportRims = new ArrayList<>();
         List<ComponentReferenceManifest> componentRims = new ArrayList<>();
+        List<CoRimReferenceManifest> corimRims = new ArrayList<>();
 
         log.info("Uploading {} RIM files", files.length);
 
@@ -402,6 +410,8 @@ public class ReferenceManifestPageService {
             final boolean isSupportRim = !isBaseRim && supportRimPattern.matcher(fileName).matches();
             final boolean isComponentRim = !isBaseRim && !isSupportRim
                     && componentRimPattern.matcher(fileName).matches();
+            final boolean isCorim = !isBaseRim && !isSupportRim && !isComponentRim
+                    && corimPattern.matcher(fileName).matches();
 
             if (isBaseRim) {
                 final BaseReferenceManifest baseReferenceManifest =
@@ -442,20 +452,34 @@ public class ReferenceManifestPageService {
                 } else {
                     log.info("Failed to parse Component RIM file {}", fileName);
                 }
+            } else if (isCorim) {
+                final CoRimReferenceManifest corimReferenceManifest =
+                        parseCoRIM(errorMessagesParse, file);
+                messages.addErrorMessages(errorMessagesParse);
+                if (corimReferenceManifest != null) {
+                    corimRims.add(corimReferenceManifest);
+                    log.info("Uploaded coRIM with id {} and profile {}",
+                            corimReferenceManifest.isCorimSigned() ? "signed" : "unsigned",
+                            corimReferenceManifest.getCorimId(),
+                            corimReferenceManifest.getProfile());
+                } else {
+                    log.info("Failed to parse CoRIM file {}", fileName);
+                }
             } else {
 
                 String errorString = "The file extension of " + fileName + " was not recognized."
                         + " Base RIMs support the extension \".swidtag\", support RIMs support "
-                        + "\".rimpcr\", \".rimel\", \".bin\", and \".log\", and component RIMs "
-                        + "support \".coswid\". "
+                        + "\".rimpcr\", \".rimel\", \".bin\", and \".log\", component RIMs "
+                        + "support \".coswid\", and CoRIMs support \".corim\". "
                         + "Please verify your upload and retry.";
-                log.error("File extension in {} not recognized as base, support, or component RIM.", fileName);
+                log.error("File extension in {} not recognized as base, support, omponent RIM, or oRIM.",
+                        fileName);
                 errorMessagesParse.add(errorString);
                 messages.addErrorMessages(errorMessagesParse);
             }
         }
 
-        this.storeRIMS(successMessagesStore, errorMessagesStore, baseRims, supportRims, componentRims);
+        this.storeRIMS(successMessagesStore, errorMessagesStore, baseRims, supportRims, componentRims, corimRims);
 
         messages.addSuccessMessages(successMessagesStore);
         messages.addErrorMessages(errorMessagesStore);
@@ -471,12 +495,14 @@ public class ReferenceManifestPageService {
      * @param baseRims        list of base reference manifests
      * @param supportRims     list of support reference manifests
      * @param componentRims   list of component reference manifests
+     * @param corimRims   list of corim reference manifests
      */
     public void storeRIMS(final List<String> successMessages,
                           final List<String> errorMessages,
                           final List<BaseReferenceManifest> baseRims,
                           final List<SupportReferenceManifest> supportRims,
-                          final List<ComponentReferenceManifest> componentRims) {
+                          final List<ComponentReferenceManifest> componentRims,
+                          final List<CoRimReferenceManifest> corimRims) {
 
         // save the base rims in the repo if they don't already exist in the repo
         baseRims.forEach((baseRIM) -> {
@@ -514,6 +540,18 @@ public class ReferenceManifestPageService {
             }
         });
 
+        // save the CoRIMs in the repo if they don't already exist in the repo
+        corimRims.forEach((corim) -> {
+            if (referenceManifestRepository.findByHexDecHashAndRimType(
+                    corim.getHexDecHash(), corim.getRimType()) == null) {
+                final String successMessage =
+                        "Stored CoRIM " + corim.getFileName() + " successfully";
+                referenceManifestRepository.save(corim);
+                log.info(successMessage);
+                successMessages.add(successMessage);
+            }
+        });
+
         // Prep a map to associate the swidtag payload hash to the swidtag.
         // pass it in to update support rims that either were uploaded
         // or already exist create a map of the supports rims in case an uploaded swidtag
@@ -524,6 +562,9 @@ public class ReferenceManifestPageService {
         // pass in the updated support rims
         // and either update or add the events
         processTpmEvents(new ArrayList<>(updatedSupportRims.values()));
+
+        // extract CoMID reference-triple digests from newly-stored CoRIMs
+        processCorimMeasurements(corimRims);
     }
 
     /**
@@ -614,6 +655,38 @@ public class ReferenceManifestPageService {
             return new ComponentReferenceManifest(fileName, fileBytes);
         } catch (Exception exception) {
             final String failMessage = String.format("Failed to parse Component RIM file (%s): ", fileName);
+            log.error(failMessage, exception);
+            errorMessages.add(failMessage + exception.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Attempts to parse the provided file in order to create a CoRIM Reference Manifest
+     * (IETF RATS Concise Reference Integrity Manifest, signed or unsigned).
+     *
+     * @param errorMessages contains any error messages that will be displayed on the page
+     * @param file file
+     * @return CoRIM reference manifest
+     */
+    public CoRimReferenceManifest parseCoRIM(final List<String> errorMessages,
+                                             final MultipartFile file) {
+        byte[] fileBytes;
+        final String fileName = file.getOriginalFilename();
+
+        try {
+            fileBytes = file.getBytes();
+        } catch (IOException e) {
+            final String failMessage = String.format("Failed to read uploaded CoRIM file (%s): ", fileName);
+            log.error(failMessage, e);
+            errorMessages.add(failMessage + e.getMessage());
+            return null;
+        }
+
+        try {
+            return new CoRimReferenceManifest(fileName, fileBytes);
+        } catch (Exception exception) {
+            final String failMessage = String.format("Failed to parse CoRIM file (%s): ", fileName);
             log.error(failMessage, exception);
             errorMessages.add(failMessage + exception.getMessage());
             return null;
@@ -771,6 +844,58 @@ public class ReferenceManifestPageService {
             }
         }
         return null;
+    }
+
+    /**
+     * Extracts CoMID reference-triple digests from each uploaded CoRIM into
+     * {@link ReferenceDigestValue} rows so the supply-chain validator can match provisioned
+     * measurements against them (mirrors {@link #processTpmEvents} for Support RIMs).
+     *
+     * <p>The CoRIM has no separate base/support split, so the CoRIM's own id is used for both
+     * {@code baseRimId} and {@code supportRimId}. {@code pcrIndex} carries the CoMID
+     * environment-class {@code index} (not a TPM PCR); {@code eventType} carries the digest
+     * algorithm name - refinement of these semantics is a follow-up once
+     * {@code FirmwareScvValidator} is taught to match on CoMID environments.
+     *
+     * @param uploadedCorims CoRIMs from this upload batch (already persisted, so ids are set)
+     */
+    private void processCorimMeasurements(final List<CoRimReferenceManifest> uploadedCorims) {
+        for (CoRimReferenceManifest uploaded : uploadedCorims) {
+            // re-fetch by content hash so we have the persisted (id-bearing) entity even if this
+            //upload was a duplicate that storeRIMS() skipped saving
+            final ReferenceManifest stored = referenceManifestRepository
+                    .findByHexDecHashAndRimType(uploaded.getHexDecHash(), ReferenceManifest.CORIM_RIM);
+            if (!(stored instanceof CoRimReferenceManifest corim) || corim.getId() == null) {
+                continue;
+            }
+            if (!referenceDigestValueRepository.findBySupportRimId(corim.getId()).isEmpty()) {
+                continue;   // already extracted for this CoRIM
+            }
+            try {
+                for (Measurement m : corim.parseCorim().getMeasurements()) {
+                    final byte[] digest = m.getMeasurementBytes();
+                    if (digest == null) {
+                        continue;
+                    }
+                    final String algName = m.getAlg() != null ? m.getAlg().getAlgName() : "unkown";
+                    final ReferenceDigestValue rdv = new ReferenceDigestValue(
+                            corim.getId(),                              // baseRimId
+                            corim.getId(),                              // supportRimId
+                            m.getManufacturer(),                        // manufacturer (CoMID class vendor)
+                            m.getModel(),                               // model (CoMID class model)
+                            m.getIndex(),                               // pcrInex (CoMID class index)
+                            HexFormat.of().formatHex(digest),           // digestValue
+                            corim.getHexDecHash(),                      // supportRimHash
+                            algName,                                    // eventType (digest alg)
+                            false, false, true,
+                            digest);                                    // contentBlob
+                    referenceDigestValueRepository.save(rdv);
+                }
+            } catch (Exception e) {
+                log.warn("Failed to extract CoRIM measurements from {}: {}",
+                        corim.getFileName(), e.getMessage());
+            }
+        }
     }
 
     private void processTpmEvents(final List<SupportReferenceManifest> dbSupportRims) {
