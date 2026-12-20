@@ -26,6 +26,7 @@ public class PolicyPageModel {
     private boolean ignoreOsEvtEnabled;
     private boolean ignoreOsEvtPxeBootEnabled;
     private boolean ignorePcieVpdAttributeEnabled;
+    private boolean allowUncertifiedComponentsEnabled;
     private boolean issueAttestationCertificateEnabled;
     private boolean issueDevIdCertificateEnabled;
     private boolean generateAttestationCertOnExpirationEnabled;
@@ -59,6 +60,7 @@ public class PolicyPageModel {
         this.logProtobufAlways = policySettings.isSaveProtobufToLogAlwaysEnabled();
         this.logProtobufNever = policySettings.isSaveProtobufToLogNeverEnabled();
         this.ignorePcieVpdAttributeEnabled = policySettings.isIgnorePcieVpdEnabled();
+        this.allowUncertifiedComponentsEnabled = policySettings.isAllowUncertifiedComponentsEnabled();
         this.ignoreImaEnabled = policySettings.isIgnoreImaEnabled();
         this.ignoreTbootEnabled = policySettings.isIgnoretBootEnabled();
         this.ignoreGptEnabled = policySettings.isIgnoreGptEnabled();

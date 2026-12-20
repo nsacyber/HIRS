@@ -543,6 +543,67 @@ public class PolicyPageControllerTest extends PageControllerTest {
     }
 
     /**
+     * Verifies that uncertified device components are allowed by default.
+     *
+     * @throws Exception if test fails
+     */
+    @Test
+    public void testUpdateAllowUncertifiedComponentsDisable() throws Exception {
+        assertTrue(new PolicySettings("Default").isAllowUncertifiedComponentsEnabled());
+
+        setPolicyAllToFalse();
+        setPolicyPlatformCertificateAttributeToTrue();
+        policySetting.setAllowUncertifiedComponentsEnabled(true);
+        policyRepository.save(policySetting);
+
+        getMockMvc()
+                .perform(MockMvcRequestBuilders.post(pagePath + "/update-uncertified-components-allow")
+                        .param("allowUncertifiedComponentsEnabled", "false"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute(PageController.MESSAGES_ATTRIBUTE,
+                        hasProperty("successMessages", hasItem("Uncertified components disallowed"))));
+        policySetting = policyRepository.findByName("Default");
+        assertFalse(policySetting.isAllowUncertifiedComponentsEnabled());
+
+        //reset database for invalid policy test
+        policySetting.setPcAttributeValidationEnabled(false);
+        policySetting.setAllowUncertifiedComponentsEnabled(true);
+        policyRepository.save(policySetting);
+
+        getMockMvc()
+                .perform(MockMvcRequestBuilders.post(pagePath + "/update-uncertified-components-allow")
+                        .param("allowUncertifiedComponentsEnabled", "false"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute(PageController.MESSAGES_ATTRIBUTE,
+                        hasProperty("errorMessages", hasItem("Uncertified components cannot be disallowed "
+                                + "without Platform Certificate Attribute Validation policy enabled."))));
+        policySetting = policyRepository.findByName("Default");
+        assertTrue(policySetting.isAllowUncertifiedComponentsEnabled());
+    }
+
+    /**
+     * Verifies the rest call for allowing uncertified device components again.
+     *
+     * @throws Exception if test fails
+     */
+    @Test
+    public void testUpdateAllowUncertifiedComponentsEnable() throws Exception {
+        setPolicyAllToFalse();
+        setPolicyPlatformCertificateAttributeToTrue();
+        policySetting.setAllowUncertifiedComponentsEnabled(false);
+        policyRepository.save(policySetting);
+
+        getMockMvc()
+                .perform(MockMvcRequestBuilders.post(pagePath + "/update-uncertified-components-allow")
+                        .param("allowUncertifiedComponentsEnabled", "true"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(flash().attribute(PageController.MESSAGES_ATTRIBUTE,
+                        hasProperty("successMessages", hasItem("Uncertified components allowed"))));
+        policySetting = policyRepository.findByName("Default");
+        assertTrue(policySetting.isAllowUncertifiedComponentsEnabled());
+    }
+
+    /**
      * Verifies the rest call for enabling the Firmware Validation policy setting.
      *
      * @throws Exception if test fails

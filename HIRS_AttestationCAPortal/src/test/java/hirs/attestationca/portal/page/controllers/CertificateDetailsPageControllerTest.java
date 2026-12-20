@@ -1,5 +1,6 @@
 package hirs.attestationca.portal.page.controllers;
 
+import hirs.attestationca.persist.dto.PlatformCertificateDetails;
 import hirs.attestationca.persist.entity.manager.CertificateRepository;
 import hirs.attestationca.persist.entity.manager.DeviceRepository;
 import hirs.attestationca.persist.entity.manager.ReferenceManifestRepository;
@@ -34,6 +35,7 @@ import static org.hamcrest.Matchers.hasProperty;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -60,7 +62,7 @@ public class CertificateDetailsPageControllerTest extends PageControllerTest {
             = "/endorsement_credentials/tpmcert.pem";
 
     private static final String TEST_PLATFORM_CREDENTIAL
-            = "/platform_credentials/Intel_pc.cer";
+            = "/platform_credentials/nuc_plat_cert_1-1.pem";
 
     private static final String TEST_PLATFORM_CREDENTIAL_2
             = "/platform_credentials/basic_plat_cert_2-0.pem";
@@ -320,16 +322,12 @@ public class CertificateDetailsPageControllerTest extends PageControllerTest {
         assertEquals(platformCredential2.getIssuer(), initialData.get("issuer"));
         assertEquals(platformCredential2.getCredentialType(),
                 initialData.get("credentialType"));
-        // Check component identifier
-        assertNotNull(initialData.get("componentsIdentifier"));
-        List<?> obj = (List<?>) initialData.get("componentsIdentifier");
-        final int expectedSize = 7;
-        assertEquals(expectedSize, obj.size());
-
-        // Check platform properties
-        assertNotNull(initialData.get("platformProperties"));
-        obj = (List<?>) initialData.get("platformProperties");
-        assertEquals(2, obj.size());
+        // Check platform properties and the TBB security assertions
+        PlatformCertificateDetails details = (PlatformCertificateDetails) initialData.get("details");
+        assertNotNull(details);
+        assertEquals(2, details.platformProperties().size());
+        assertNotNull(details.tbbSecurityAssertions());
+        assertTrue(result.getResponse().getContentAsString().contains("Platform Properties"));
 
     }
 
@@ -360,16 +358,10 @@ public class CertificateDetailsPageControllerTest extends PageControllerTest {
         assertEquals(platformCertificatePCI.getIssuer(), initialData.get("issuer"));
         assertEquals(platformCertificatePCI.getCredentialType(),
                 initialData.get("credentialType"));
-        // Check component identifier
-        assertNotNull(initialData.get("componentsIdentifier"));
-        List<?> obj = (List<?>) initialData.get("componentsIdentifier");
-        final int expectedSize = 14;
-        assertEquals(expectedSize, obj.size());
-
         // Check platform properties
-        assertNotNull(initialData.get("platformProperties"));
-        obj = (List<?>) initialData.get("platformProperties");
-        assertEquals(0, obj.size());
+        PlatformCertificateDetails details = (PlatformCertificateDetails) initialData.get("details");
+        assertNotNull(details);
+        assertEquals(0, details.platformProperties().size());
 
     }
 

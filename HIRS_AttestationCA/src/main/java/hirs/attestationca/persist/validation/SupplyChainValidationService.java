@@ -18,7 +18,7 @@ import hirs.attestationca.persist.entity.userdefined.certificate.ComponentResult
 import hirs.attestationca.persist.entity.userdefined.certificate.EndorsementCredential;
 import hirs.attestationca.persist.entity.userdefined.certificate.PlatformCredential;
 import hirs.attestationca.persist.entity.userdefined.certificate.attributes.ComponentAttributeResult;
-import hirs.attestationca.persist.entity.userdefined.info.ComponentInfo;
+import hirs.attestationca.persist.entity.userdefined.report.DeviceInfoReport;
 import hirs.attestationca.persist.entity.userdefined.rim.BaseReferenceManifest;
 import hirs.attestationca.persist.entity.userdefined.rim.EventLogMeasurements;
 import hirs.attestationca.persist.entity.userdefined.rim.SupportReferenceManifest;
@@ -32,10 +32,8 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.security.KeyStore;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -99,14 +97,15 @@ public class SupplyChainValidationService {
      * @param ec             The endorsement credential from the identity request.
      * @param pcs            The platform credentials from the identity request.
      * @param device         The device to be validated.
-     * @param componentInfos list of components from the device
+     * @param paccorOutput   The hardware manifest from the identity request. It is not stored with
+     *                       the device, so it is passed here.
      * @return A summary of the validation results.
      * @throws IOException if any issues arise from validating the supply chain
      */
     public SupplyChainValidationSummary validateSupplyChain(final EndorsementCredential ec,
                                                             final List<PlatformCredential> pcs,
                                                             final Device device,
-                                                            final List<ComponentInfo> componentInfos)
+                                                            final String paccorOutput)
             throws IOException {
         final PolicySettings policySettings = getPolicySettings();
         boolean acceptExpiredCerts = policySettings.isExpiredCertificateValidationEnabled();
@@ -117,7 +116,6 @@ public class SupplyChainValidationService {
         boolean chkDeltas = false;
         String pcErrorMessage = "";
         List<SupplyChainValidation> validations = new LinkedList<>();
-        Map<PlatformCredential, SupplyChainValidation> deltaMapping = new HashMap<>();
 
         log.info("Beginning Supply Chain Validation...");
 
@@ -152,13 +150,15 @@ public class SupplyChainValidationService {
                                 platformScv.getMessage());
                     }
 
-                    // set the base credential
+                    // set the base credential; a rebase supersedes the base it follows
                     if (pc.isPlatformBase()) {
-                        baseCredential = pc;
-                        basePlatformScv = platformScv;
+                        if (baseCredential == null || PlatformCredential.CHAIN_TYPE_REBASE.equals(
+                                pc.getPlatformChainType())) {
+                            baseCredential = pc;
+                            basePlatformScv = platformScv;
+                        }
                     } else {
                         chkDeltas = true;
-                        deltaMapping.put(pc, null);
                     }
                     pc.setEndorsementCredential(ec);
                     pc.setDeviceId(device.getId());
@@ -214,43 +214,40 @@ public class SupplyChainValidationService {
                         "Base Platform Certificate missing. Cannot validate attributes",
                         null, Level.ERROR));
             } else {
+                // the rest of the chain: deltas, and the base a rebase supersedes
+                final PlatformCredential base = baseCredential;
+                List<PlatformCredential> chain = pcs.stream().filter(pc -> pc != base).toList();
+                // Device.getDeviceInfo() returns a copy of the stored report, without the transient paccor output.
+                DeviceInfoReport deviceReport = device.getDeviceInfo();
+                deviceReport.setPaccorOutputString(paccorOutput);
+                SupplyChainValidation attributeResult = ValidationService.evaluatePlatformAttributesStatus(
+                        baseCredential, chain, deviceReport, ec, caCredentialRepository,
+                        certificateRepository, componentResultRepository, componentAttributeRepository,
+                        provisionSessionId, PlatformAttributeValidator.Policy.of(policySettings));
                 if (chkDeltas) {
-                    // There are delta certificates, so the code need to build a new list of
-                    // certificate components to then compare against the device component list
                     achievableEntities.addAll(basePlatformScv.getCertificatesUsed());
-
-                    attributeScv = ValidationService.evaluateDeltaAttributesStatus(
-                            device.getDeviceInfo(),
-                            baseCredential, deltaMapping, certificateRepository,
-                            componentResultRepository,
-                            componentAttributeRepository,
-                            componentInfos, provisionSessionId,
-                            policySettings.isIgnoreRevisionEnabled(),
-                            policySettings.isIgnorePcieVpdEnabled());
+                    attributeScv = attributeResult;
                     if (attributeScv.getValidationResult() == AppraisalStatus.Status.FAIL) {
                         attrErrorMessage = String.format("%s%s%n", attrErrorMessage,
                                 attributeScv.getMessage());
                     }
                 } else {
-                    // validate attributes for a single base platform certificate
+                    // a single base platform certificate: its result includes the attributes
                     achievableEntities.add(baseCredential);
                     validations.remove(platformScv);
-                    // if there are no deltas, just check base credential
-                    platformScv = ValidationService.evaluatePCAttributesStatus(
-                            baseCredential, device.getDeviceInfo(), ec,
-                            certificateRepository, componentResultRepository,
-                            componentAttributeRepository, componentInfos, provisionSessionId,
-                            policySettings.isIgnoreRevisionEnabled(),
-                            policySettings.isIgnorePcieVpdEnabled());
+                    platformScv = attributeResult;
                     validations.add(new SupplyChainValidation(
                             SupplyChainValidation.ValidationType.PLATFORM_CERTIFICATE,
                             platformScv.getValidationResult(), achievableEntities, platformScv.getMessage()));
                 }
 
-                updateComponentStatus(componentResultRepository
-                        .findByCertificateSerialNumberAndBoardSerialNumber(
-                                baseCredential.getSerialNumber().toString(),
-                                baseCredential.getPlatformSerial()));
+                List<ComponentResult> componentResults = new ArrayList<>();
+                for (PlatformCredential pc : pcs) {
+                    componentResults.addAll(componentResultRepository
+                            .findByCertificateSerialNumberAndBoardSerialNumber(
+                                    pc.getSerialNumber().toString(), pc.getPlatformSerial()));
+                }
+                updateComponentStatus(componentResults);
             }
 
             if (!attrErrorMessage.isEmpty()) {

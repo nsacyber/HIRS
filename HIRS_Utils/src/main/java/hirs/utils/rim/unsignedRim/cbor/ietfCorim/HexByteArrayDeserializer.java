@@ -1,10 +1,8 @@
 package hirs.utils.rim.unsignedRim.cbor.ietfCorim;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
-
-import java.io.IOException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.deser.std.StdDeserializer;
 
 /**
  * Custom deserializer helper class for Jackson to parse hex strings into byte arrays.
@@ -22,11 +20,10 @@ public final class HexByteArrayDeserializer extends StdDeserializer<byte[]> {
      * @param p the {@link JsonParser} used to read the JSON content
      * @param ctxt the {@link DeserializationContext} provided by Jackson
      * @return the resulting byte array parsed from the hex string
-     * @throws IOException if an I/O error occurs while reading from the parser
      */
     @Override
-    public byte[] deserialize(final JsonParser p, final DeserializationContext ctxt) throws IOException {
-        String hexString = p.getText().trim();
+    public byte[] deserialize(final JsonParser p, final DeserializationContext ctxt) {
+        String hexString = p.getString().trim();
         return hexStringToByteArray(hexString);
     }
 

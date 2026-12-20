@@ -1,5 +1,7 @@
 package hirs.attestationca.portal.page.utils;
 
+import hirs.attestationca.persist.dto.EndorsementCredentialDetails;
+import hirs.attestationca.persist.dto.PlatformCertificateDetails;
 import hirs.attestationca.persist.entity.manager.CACredentialRepository;
 import hirs.attestationca.persist.entity.manager.CertificateRepository;
 import hirs.attestationca.persist.entity.manager.ComponentResultRepository;
@@ -14,18 +16,13 @@ import hirs.attestationca.persist.entity.userdefined.certificate.EndorsementCred
 import hirs.attestationca.persist.entity.userdefined.certificate.IDevIDCertificate;
 import hirs.attestationca.persist.entity.userdefined.certificate.IssuedAttestationCertificate;
 import hirs.attestationca.persist.entity.userdefined.certificate.PlatformCredential;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.ComponentIdentifier;
 import hirs.attestationca.persist.entity.userdefined.certificate.attributes.DiceKeyPurpose;
 import hirs.attestationca.persist.entity.userdefined.certificate.attributes.DiceCertificateInfo;
 import hirs.attestationca.persist.entity.userdefined.certificate.attributes.DiceCertificateParser;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.PlatformConfigurationV1;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.V2.ComponentIdentifierV2;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.V2.PlatformConfigurationV2;
 import hirs.attestationca.persist.entity.userdefined.rim.BaseReferenceManifest;
 import hirs.attestationca.persist.exceptions.NonUniqueSKIException;
 import hirs.attestationca.persist.util.AcaPciIds;
 import hirs.utils.BouncyCastleUtils;
-import hirs.utils.specLookups.PciIds;
 import jakarta.persistence.NonUniqueResultException;
 import lombok.extern.slf4j.Slf4j;
 import org.bouncycastle.util.encoders.Hex;
@@ -43,8 +40,10 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static hirs.utils.specLookups.TcgPlatClassLookups.getPlatClassFromId;
 
@@ -458,25 +457,8 @@ public final class CertificateStringMapBuilder {
                 throw new RuntimeException("Failed to re-parse Endorsement Credential for details display",
                         e);
             }
-            // Add hashmap with TPM information if available
-            if (certificate.getTpmSpecification() != null) {
-                data.putAll(
-                        convertStringToHash(certificate.getTpmSpecification().toString()));
-            }
-            if (certificate.getTpmSecurityAssertions() != null) {
-                data.putAll(
-                        convertStringToHash(certificate.getTpmSecurityAssertions().toString()));
-                if (certificate.getCommonCriteriaMeasures() != null) {
-                    data.putAll(convertStringToHash(certificate.getCommonCriteriaMeasures().toString()));
-                }
-                if (certificate.getFipsLevel() != null) {
-                    data.putAll(convertStringToHash(certificate.getFipsLevel().toString()));
-                }
-                data.put("iso9000Certified", String.valueOf(certificate.isIso9000Certified()));
-                if (certificate.getIso9000Uri() != null) {
-                    data.put("iso9000Uri", certificate.getIso9000Uri());
-                }
-            }
+            // TPM specification and security assertions
+            data.putAll(EndorsementCredentialDetails.fields(certificate));
         } else {
             String notFoundMessage = "Unable to find Endorsement Credential "
                     + "with ID: " + uuid;
@@ -540,7 +522,6 @@ public final class CertificateStringMapBuilder {
             data.put("model", certificate.getModel());
             data.put("version", certificate.getVersion());
             data.put("platformSerial", certificate.getPlatformSerial());
-            data.put("chassisSerialNumber", certificate.getChassisSerialNumber());
             try {
                 String platformClassStr = certificate.getPlatformClass().replaceAll("[^0-9]", "");
                 data.put("platformClass", getPlatClassFromId(Integer.parseInt(platformClassStr)));
@@ -551,45 +532,19 @@ public final class CertificateStringMapBuilder {
                     data.put("platformClass", certificate.getPlatformClass() + " (unable to perform lookup");
                 }
             }
-            data.put("majorVersion",
-                    Integer.toString(certificate.getMajorVersion()));
-            data.put("minorVersion",
-                    Integer.toString(certificate.getMinorVersion()));
-            data.put("revisionLevel",
-                    Integer.toString(certificate.getRevisionLevel()));
-            data.put("holderSerialNumber", certificate.getHolderSerialNumber()
-                    .toString(Certificate.HEX_BASE)
-                    .replaceAll("(?<=..)(..)", ":$1"));
-            data.put("holderIssuer", certificate.getHolderIssuer());
-            if (certificate.isPlatformBase()) {
-                EndorsementCredential ekCertificate = (EndorsementCredential) certificateRepository
-                        .findBySerialNumberAndIssuer(
-                                certificate.getHolderSerialNumber(),
-                                certificate.getHolderIssuer(),
-                                "EndorsementCredential");
+            // the certificates of the same platform, oldest first
+            List<PlatformCredential> chainCertificates = new ArrayList<>(Optional
+                    .ofNullable(certificate.getPlatformSerial())
+                    .map(certificateRepository::byBoardSerialNumber)
+                    .orElse(List.of()));
+            chainCertificates.sort(Comparator.comparing(PlatformCredential::getBeginValidity)
+                    .thenComparing(PlatformCredential::isPlatformBase, Comparator.reverseOrder()));
+            data.put("numInChain", chainCertificates.size());
+            data.put("chainCertificates", chainCertificates);
 
-                if (ekCertificate != null) {
-                    data.put("holderId", ekCertificate.getId().toString());
-                }
-            } else {
-                if (certificate.getPlatformChainType() != null
-                        && certificate.getPlatformChainType().equals("Delta")) {
-                    PlatformCredential holderCertificate = (PlatformCredential) certificateRepository
-                            .findBySerialNumber(certificate.getHolderSerialNumber(),
-                                    "PlatformCredential");
-
-                    if (holderCertificate != null) {
-                        data.put("holderId", holderCertificate.getId().toString());
-                    }
-                }
-            }
-
-            PlatformCredential prevCertificate = certificateRepository
-                    .getPcByHolderSerialNumber(certificate.getSerialNumber());
-
-            if (prevCertificate != null) {
-                data.put("prevCertId", prevCertificate.getId().toString());
-            }
+            PlatformCertificateDetails details = PlatformCertificateDetails.of(certificate, chainCertificates);
+            data.put("details", details);
+            data.putAll(holderInformation(certificate, details, certificateRepository));
 
             //x509 credential version
             data.put("x509Version", certificate.getX509CredentialVersion());
@@ -619,71 +574,23 @@ public final class CertificateStringMapBuilder {
                 compResults.forEach(component -> component.setFailedValidation(
                         failedComponentIds.contains(component.getId())));
             }
-            if (PciIds.DB.isReady()) {
-                compResults = AcaPciIds.translateResults(compResults);
-            }
+            compResults = AcaPciIds.translateResults(compResults);
             data.put("componentResults", compResults);
+            // every trait of each component, by component result ID
+            Map<String, List<PlatformCertificateDetails.TraitRow>> componentTraits = new HashMap<>();
+            compResults.stream()
+                    .filter(component -> component.getId() != null)
+                    .forEach(component -> componentTraits.put(component.getId().toString(),
+                            PlatformCertificateDetails.componentTraitRows(component)));
+            data.put("componentTraits", componentTraits);
 
-            //Get platform Configuration values and set map with it
-            if (certificate.getPlatformConfigurationV1() != null) {
-                PlatformConfigurationV1 platformConfigurationV1 = certificate.getPlatformConfigurationV1();
-
-                List<ComponentIdentifier> componentIdentifiersV1 =
-                        platformConfigurationV1.getComponentIdentifiers();
-
-                if (PciIds.DB.isReady()) {
-                    componentIdentifiersV1 = AcaPciIds.translate(componentIdentifiersV1);
-                }
-                //Component Identifiers
-                data.put("componentsIdentifier", componentIdentifiersV1);
-
-                //Platform Properties
-                data.put("platformProperties", platformConfigurationV1.getPlatformProperties());
-                //Platform Properties URI
-                data.put("platformPropertiesURI", platformConfigurationV1.getPlatformPropertiesUri());
-
-            } else if (certificate.getPlatformConfigurationV2() != null) {
-                PlatformConfigurationV2 platformConfigurationV2 = certificate.getPlatformConfigurationV2();
-                //Component Identifiers
-                List<ComponentIdentifierV2> componentIdentifiersV2 =
-                        platformConfigurationV2.getComponentIdentifiers();
-
-                data.put("componentsIdentifier", componentIdentifiersV2);
-                //Component Identifier URI
-                data.put("componentsIdentifierURI", platformConfigurationV2
-                        .getComponentIdentifiersUri());
-                //Platform Properties
-                data.put("platformProperties", platformConfigurationV2.getPlatformProperties());
-                //Platform Properties URI
-                data.put("platformPropertiesURI", platformConfigurationV2.getPlatformPropertiesUri());
-            }
-
-            //TBB Security Assertion
-            data.put("tbbSecurityAssertion", certificate.getTBBSecurityAssertion());
-
-            if (certificate.getPlatformSerial() != null) {
-                // link certificate chain
-                List<PlatformCredential> chainCertificates =
-                        certificateRepository.byBoardSerialNumber(certificate.getPlatformSerial());
-                data.put("numInChain", chainCertificates.size());
-                Collections.sort(chainCertificates, new Comparator<PlatformCredential>() {
-                    @Override
-                    public int compare(final PlatformCredential obj1,
-                                       final PlatformCredential obj2) {
-                        return obj1.getBeginValidity().compareTo(obj2.getBeginValidity());
-                    }
-                });
-
-                data.put("chainCertificates", chainCertificates);
-
-                if (!certificate.isPlatformBase()) {
-                    for (PlatformCredential pc : chainCertificates) {
-                        if (pc.isPlatformBase()) {
-                            if (!pc.getComponentFailures().isEmpty()) {
-                                data.put("failures", pc.getComponentFailures());
-                            }
-                            break;
+            if (!certificate.isPlatformBase()) {
+                for (PlatformCredential pc : chainCertificates) {
+                    if (pc.isPlatformBase()) {
+                        if (!pc.getComponentFailures().isEmpty()) {
+                            data.put("failures", pc.getComponentFailures());
                         }
+                        break;
                     }
                 }
             }
@@ -696,83 +603,55 @@ public final class CertificateStringMapBuilder {
     }
 
     /**
-     * Returns a HasHMap of a string.
-     * Ex: input "TPMSpecification{family='abc',level=0, revision=0}"
-     * output   map[TPMSpecificationFamily] = 'abc'
-     * map[TPMSpecificationLevel] = 0
-     * map[TPMSpecificationRevision] = 0
+     * What the Holder row shows of a platform certificate.
+     *     * for an attribute certificate: its holder's issuer and serial number
+     *     * for a public key certificate, which has no holder, a link to an endorsement credential its cryptographic
+     *       anchors reference.
+     * A Platform Certificate 1.1 delta names the certificate it updates.
      *
-     * @param str HashMap string to be converted.
-     * @return a hash map with key-value pairs from the string
+     * @param certificate           the platform certificate
+     * @param details               its details
+     * @param certificateRepository certificate repository
+     * @return holderSerialNumber, holderIssuer, holderType (platform or endorsement) and holderId when found
+     * @throws IOException if a certificate cannot be read
      */
-    private static HashMap<String, String> convertStringToHash(final String str) {
-        HashMap<String, String> map = new HashMap<>();
-        if (str == null || str.isEmpty()) {
-            return map;
+    private static final String PROFILE_2 = "2.0";
+
+    private static Map<String, Object> holderInformation(final PlatformCredential certificate,
+                                                         final PlatformCertificateDetails details,
+                                                         final CertificateRepository certificateRepository)
+            throws IOException {
+        Map<String, Object> data = new HashMap<>();
+        boolean publicKeyCertificate = certificate.isPublicKeyCertificate();
+        data.put("publicKeyCertificate", publicKeyCertificate);
+        if (!publicKeyCertificate) {
+            data.put("holderSerialNumber", PlatformCertificateDetails.serialText(certificate.getHolderSerialNumber()));
+            data.put("holderIssuer", certificate.getHolderIssuer());
         }
-
-        // Determine delimiter type
-        int startIdx = str.indexOf('(');
-        char openDelim = '(';
-        char closeDelim = ')';
-
-        if (startIdx < 0) {
-            startIdx = str.indexOf('{');
-            openDelim = '{';
-            closeDelim = '}';
+        boolean holderIsPlatformCertificate = !publicKeyCertificate && !certificate.isPlatformBase()
+                && !PROFILE_2.equals(details.profileVersion());
+        if (holderIsPlatformCertificate) {
+            data.put("holderType", "platform");
+            details.previousCertificates().stream().findFirst()
+                    .map(PlatformCertificateDetails.CertificateLink::id)
+                    .ifPresent(id -> data.put("holderId", id.toString()));
+            return data;
         }
-
-        // If no delimiters, cannot parse
-        if (startIdx < 0) {
-            return map;
-        }
-
-        String name = str.substring(0, startIdx).trim();
-        String data = str.substring(startIdx + 1, str.lastIndexOf(closeDelim)).trim();
-
-        int braceDepth = 0;
-        StringBuilder current = new StringBuilder();
-        List<String> pairs = new ArrayList<>();
-
-        // Split top-level key=value pairs, ignoring commas inside braces
-        for (char c : data.toCharArray()) {
-            if (c == '{' || c == '(') {
-                braceDepth++;
-            } else if (c == '}' || c == ')') {
-                braceDepth--;
-            }
-            if (c == ',' && braceDepth == 0) {
-                pairs.add(current.toString());
-                current.setLength(0);
-            } else {
-                current.append(c);
+        data.put("holderType", "endorsement");
+        // An attribute certificate links the EK certificate its holder names; a public key certificate, one its
+        // cryptographic anchors reference by serial number. Several issuers may use a serial number.
+        List<BigInteger> serialNumbers = publicKeyCertificate
+                ? certificate.getEndorsementCredentialSerialNumbers()
+                : Stream.ofNullable(certificate.getHolderSerialNumber()).toList();
+        for (BigInteger serialNumber : serialNumbers) {
+            for (EndorsementCredential candidate : certificateRepository.getEcsBySerialNumber(serialNumber)) {
+                if (certificate.isBoundTo(candidate)) {
+                    data.put("holderId", candidate.getId().toString());
+                    return data;
+                }
             }
         }
-        if (current.length() > 0) {
-            pairs.add(current.toString());
-        }
-
-        for (String pair : pairs) {
-            String[] keyValue = pair.split("=", 2);
-            if (keyValue.length < 2) {
-                continue;
-            }
-            String key = keyValue[0].trim();
-            String value = keyValue[1].trim();
-
-            // Capitalize first letter of key
-            key = Character.toUpperCase(key.charAt(0)) + key.substring(1);
-
-            // Handle nested object recursively if it contains braces or parentheses
-            if ((value.contains("{") && value.contains("}")) || (value.contains("(") && value.contains(")"))) {
-                HashMap<String, String> nestedMap = convertStringToHash(value);
-                // Prefix nested keys with parent key
-                map.putAll(nestedMap);
-            } else {
-                map.put(name + key, value);
-            }
-        }
-        return map;
+        return data;
     }
 
     /**

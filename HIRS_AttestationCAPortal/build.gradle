@@ -31,8 +31,6 @@ dependencies {
     implementation libs.commons.lang3
     implementation libs.jakarta.persistence.api
     implementation libs.mariadb.java.client
-    // CertificateStringMapBuilder accesses the PCI database exposed by PciIds.DB.
-    implementation libs.pci
     implementation libs.slf4j.api
     implementation libs.spring.boot.starter.web
     implementation libs.spring.boot.starter.thymeleaf

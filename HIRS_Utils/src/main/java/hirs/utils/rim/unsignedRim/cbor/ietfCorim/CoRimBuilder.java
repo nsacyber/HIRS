@@ -25,14 +25,14 @@ import com.authlete.cbor.CBORString;
 import com.authlete.cbor.CBORTaggedItem;
 import com.authlete.cose.COSEProtectedHeader;
 import com.authlete.cose.COSEUnprotectedHeaderBuilder;
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.cfg.CoercionAction;
-import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
-import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
-import com.fasterxml.jackson.databind.module.SimpleModule;
-import com.fasterxml.jackson.databind.type.LogicalType;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.cfg.CoercionAction;
+import tools.jackson.databind.cfg.CoercionInputShape;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.type.LogicalType;
 
 import hirs.utils.crypto.DefaultCrypto;
 import hirs.utils.signature.cose.CoseAlgorithm;
@@ -54,19 +54,20 @@ public final class CoRimBuilder {
      * format.
      */
     public static byte[] build(final String configFile) {
-        final ObjectMapper objectMapper = new ObjectMapper(new JsonFactory());
-        objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, true);
-        objectMapper.coercionConfigFor(LogicalType.Integer)
-                .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
-                .setCoercion(CoercionInputShape.String, CoercionAction.Fail);
         // Add date formatting
         final DateFormat df = new SimpleDateFormat(DATE_FORMAT_PATTERN);
         df.setTimeZone(TimeZone.getTimeZone("GMT"));
-        objectMapper.setDateFormat(df);
         // Add serializer for hexadecimal byte[] deserialization
         final SimpleModule module = new SimpleModule();
         module.addDeserializer(byte[].class, new HexByteArrayDeserializer());
-        objectMapper.registerModule(module);
+        final ObjectMapper objectMapper = JsonMapper.builder()
+                .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, true)
+                .withCoercionConfig(LogicalType.Integer, coercion -> coercion
+                        .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
+                        .setCoercion(CoercionInputShape.String, CoercionAction.Fail))
+                .defaultDateFormat(df)
+                .addModule(module)
+                .build();
         try {
             final byte[] data = Files.readAllBytes(Paths.get(configFile));
             final CoRimConfig corimConfig = objectMapper.readValue(data, CoRimConfig.class);

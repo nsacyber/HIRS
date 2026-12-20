@@ -1,8 +1,9 @@
 package hirs.utils.rim.unsignedRim.cbor.ietfCoswid;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.cbor.CBORFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.dataformat.cbor.CBORMapper;
 import hirs.utils.rim.unsignedRim.common.IanaHashAlg;
 import hirs.utils.rim.unsignedRim.common.measurement.Measurement;
 import hirs.utils.rim.unsignedRim.common.measurement.MeasurementType;
@@ -71,10 +72,14 @@ public class CoswidParser {
         } else {
             untaggedCbor = cborData;
         }
-        ObjectMapper mapper = new ObjectMapper(new CBORFactory());
-        parsedData = mapper.readValue(new ByteArrayInputStream(untaggedCbor), Map.class);
-        log.info("CoswidParser's parsed data: {}", parsedData);
-        rootNode = mapper.readTree(untaggedCbor);
+        ObjectMapper mapper = CBORMapper.builder().build();
+        try {
+            parsedData = mapper.readValue(new ByteArrayInputStream(untaggedCbor), Map.class);
+            log.info("CoswidParser's parsed data: {}", parsedData);
+            rootNode = mapper.readTree(untaggedCbor);
+        } catch (JacksonException e) {
+            throw new IOException(e.getMessage(), e);
+        }
         initParser(untaggedCbor);
     }
 
@@ -94,8 +99,8 @@ public class CoswidParser {
             if (tagIdNode.isMissingNode()) {
                 coswid.setSwidTagId("unspecified");
                 coswid.setTagId("unspecified");
-            } else if (tagIdNode.isTextual()) {
-                coswid.setTagId(tagIdNode.textValue());
+            } else if (tagIdNode.isString()) {
+                coswid.setTagId(tagIdNode.stringValue(null));
             } else if (tagIdNode.isBinary()) {
                 byte[] tagBytes = tagIdNode.binaryValue();
                 if (tagBytes.length != BINARY_TAG_ID_LENGTH) {
@@ -134,7 +139,7 @@ public class CoswidParser {
                     .path(Integer.toString(CoswidItems.ROLE_INT));
             processRole(roleNode);
             coswid.setThumbprint(rootNode.path(Integer.toString(CoswidItems.ENTITY_INT))
-                    .path(Integer.toString(CoswidItems.THUMBPRINT_INT)).asText());
+                    .path(Integer.toString(CoswidItems.THUMBPRINT_INT)).asString(""));
 
             // link-entry map
             nonpayloadParsedDataOneline += " link => ";
@@ -173,7 +178,7 @@ public class CoswidParser {
             coswid.setPayloadPrintOneline(payloadParsedDataOneline);
             coswid.setPayloadPrintPretty(payloadParsedDataPretty);
 
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException("Error parsing CoSWID data: " + e.getMessage());
         }
     }
@@ -269,8 +274,8 @@ public class CoswidParser {
                     processPayloadFile(field.getValue());
                 }
             } else if (index.compareTo("size") == 0) {
-                payloadParsedDataOneline += " " + index + " => " + field.getValue().asText();
-                payloadParsedDataPretty += "         " + index + " : " + field.getValue().asText() + "\n";
+                payloadParsedDataOneline += " " + index + " => " + field.getValue().asString("");
+                payloadParsedDataPretty += "         " + index + " : " + field.getValue().asString("") + "\n";
             } else {
                 payloadParsedDataOneline += " " + index + " => " + field.getValue();
                 payloadParsedDataPretty += "         " + index + " : " + field.getValue() + "\n";
@@ -293,7 +298,7 @@ public class CoswidParser {
         if (!properties.isEmpty()) {
             Map.Entry<String, JsonNode> firstEntry = properties.iterator().next();
             if (Integer.parseInt(firstEntry.getKey()) == FS_NAME_INT) {
-                path.add(firstEntry.getValue().asText());
+                path.add(firstEntry.getValue().asString(""));
             } else {
                 path.add("Unknown_directory_name");
             }
@@ -343,7 +348,7 @@ public class CoswidParser {
                         for (String eachDirectory : path) {
                             filepath += eachDirectory + "\\";
                         }
-                        filepath += field.getValue().asText();
+                        filepath += field.getValue().asString("");
                         measurement.setAdditionalMetadata("    File path: " + filepath + "\n");
                         break;
                     case CoswidItems.SIZE_STR, CoswidItems.FILE_VERSION_STR:
@@ -375,10 +380,10 @@ public class CoswidParser {
         byte[] hashBytes = null;
 
         if (node.isArray()) {
-            algStr = node.get(0).asText();
+            algStr = node.get(0).asString("");
             try {
                 hashBytes = node.get(1).binaryValue();
-            } catch (IOException e) {
+            } catch (JacksonException e) {
                 throw new RuntimeException(e);
             }
         }
@@ -438,9 +443,9 @@ public class CoswidParser {
         String mapString = Integer.toString(map);
         String referenceVal = "";
         if (map == COSWID_MAP) {
-            referenceVal = rootNode.path(itemString).asText();
+            referenceVal = rootNode.path(itemString).asString("");
         } else {
-            referenceVal = rootNode.path(mapString).path(itemString).asText();
+            referenceVal = rootNode.path(mapString).path(itemString).asString("");
         }
         buildString(coswidItem, referenceVal);
         return referenceVal;

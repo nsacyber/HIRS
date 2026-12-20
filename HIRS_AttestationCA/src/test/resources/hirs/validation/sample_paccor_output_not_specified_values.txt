@@ -22,12 +22,12 @@
     ],
     "PROPERTIES": [
         {
-            "NAME": "uname -r",
-            "VALUE": "3.10.0-957.1.3.el7.x86_64"
+            "PROPERTYNAME": "uname -r",
+            "PROPERTYVALUE": "3.10.0-957.1.3.el7.x86_64"
         },
         {
-            "NAME": "OS Release",
-            "VALUE": "CentOS Linux 7 (Core)"
+            "PROPERTYNAME": "OS Release",
+            "PROPERTYVALUE": "CentOS Linux 7 (Core)"
         }
     ]
 }

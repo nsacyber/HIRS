@@ -1,0 +1,15 @@
+{
+    "PLATFORM": {
+        "PLATFORMMANUFACTURERSTR": "Intel",
+        "PLATFORMMODEL": "DE3815TYKH",
+        "PLATFORMVERSION": "H26998-402",
+        "PLATFORMSERIAL": "GETY421001GV"
+    },
+    "COMPONENTS": [],
+    "PROPERTIES": [
+        {
+            "PROPERTYNAME": "vPro Enabled",
+            "PROPERTYVALUE": "false"
+        }
+    ]
+}

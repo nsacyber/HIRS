@@ -1,0 +1,17 @@
+<!-- A table of platform certificate traits: rows are PlatformCertificateDetails.TraitRow -->
+<table th:fragment="traitTable(rows)" class="table table-sm table-bordered mb-2">
+    <thead>
+        <tr>
+            <th scope="col">Trait</th>
+            <th scope="col">Value</th>
+            <th scope="col">Registry</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr th:each="row : ${rows}">
+            <td th:text="${row.name()}"></td>
+            <td style="word-break: break-all" th:text="${row.value()}"></td>
+            <td th:text="${row.registry()}"></td>
+        </tr>
+    </tbody>
+</table>

@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 public class PlatformCredentialsPageControllerTest extends PageControllerTest {
 
     // Location of test certs
-    private static final String REALPCCERT = "platform_credentials/Intel_pc.cer";
+    private static final String REALPCCERT = "platform_credentials/nuc_plat_cert_1-1.pem";
 
     private static final String NONPCCERT = "certificates/fakeIntelIntermediateCA.pem";
 
@@ -206,6 +206,60 @@ public class PlatformCredentialsPageControllerTest extends PageControllerTest {
 
         // verify that the createTime was updated
         assertTrue(newCert.getCreateTime().getTime() > cert.getCreateTime().getTime());
+    }
+
+    /**
+     * Tests uploading Platform Certificate 2.0 certificates: the public key certificate form of a base, and a rebase
+     * after the base it follows. A second base for the same platform is refused.
+     *
+     * @throws Exception if an exception occurs
+     */
+    @Test
+    @Rollback
+    public void uploadPlatformCertificate20() throws Exception {
+        PageMessages base = upload("platform_credentials/pc20_base_ac.pem");
+        assertEquals(List.of(), base.getErrorMessages());
+        assertEquals(List.of(), base.getInfoMessages(), "the certificate conforms to its profile");
+
+        PageMessages rebase = upload("platform_credentials/pc20_rebase.pem");
+        assertEquals(List.of(), rebase.getErrorMessages(), "a rebase may follow the base");
+
+        PageMessages secondBase = upload("platform_credentials/pc20_base_pkc.pem");
+        assertEquals(1, secondBase.getErrorMessages().size());
+        assertTrue(secondBase.getErrorMessages().get(0).contains("base already exists"));
+
+        certificateRepository.deleteAll();
+        PageMessages publicKeyCertificate = upload("platform_credentials/pc20_base_pkc.pem");
+        assertEquals(List.of(), publicKeyCertificate.getErrorMessages());
+        assertEquals(1, publicKeyCertificate.getSuccessMessages().size());
+    }
+
+    /**
+     * Tests uploading a platform certificate whose holder names an EK by a 24-octet serial number: longer than the 20
+     * octets RFC 5280 allows, which it also asks certificate users to handle gracefully.
+     *
+     * @throws Exception if an exception occurs
+     */
+    @Test
+    @Rollback
+    public void uploadPlatformCertificateWithLongHolderSerial() throws Exception {
+        final int rfc5280SerialBits = 160;
+        PageMessages messages = upload("platform_credentials/plat_cert1.pem");
+        assertEquals(List.of(), messages.getErrorMessages());
+        assertEquals(1, messages.getSuccessMessages().size());
+
+        List<Certificate> saved = certificateRepository.findAll();
+        assertEquals(1, saved.size());
+        assertTrue(saved.get(0).getHolderSerialNumber().bitLength() > rfc5280SerialBits);
+    }
+
+    private PageMessages upload(final String resource) throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", resource.substring(resource.indexOf('/') + 1), "",
+                new ClassPathResource(resource).getInputStream());
+        MvcResult result = getMockMvc().perform(MockMvcRequestBuilders.multipart(pagePath + "/upload").file(file))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+        return (PageMessages) result.getFlashMap().get("messages");
     }
 
     /**

@@ -108,12 +108,6 @@ testing purposes. See the
 [PACCOR Getting Started :fontawesome-solid-external-link:](https://nsacyber.github.io/paccor/getting-started.html){:target="_blank"}
 page in the PACCOR project for instructions.
 
-!!! note
-
-    **At this time, the current ACA is not compatible with Platform Certificate v2.0. 
-    If you are using paccor to create platform certificates for HIRS ACA validation runs,
-    be sure to create a Platform Certificate v1.1.**
-
 ### Platform Certificate Trust Chain
 
 You will need to obtain the platform manufacturer's root and intermediate

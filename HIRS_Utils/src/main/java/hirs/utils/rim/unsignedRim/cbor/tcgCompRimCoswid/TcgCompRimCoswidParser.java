@@ -1,8 +1,9 @@
 package hirs.utils.rim.unsignedRim.cbor.tcgCompRimCoswid;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.cbor.CBORFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.dataformat.cbor.CBORMapper;
 import hirs.utils.rim.unsignedRim.cbor.ietfCoswid.CoswidItems;
 import hirs.utils.rim.unsignedRim.cbor.ietfCoswid.CoswidParser;
 import hirs.utils.signature.cose.Cbor.CborTagProcessor;
@@ -39,9 +40,13 @@ public class TcgCompRimCoswidParser extends CoswidParser {
         } else {
             untaggedCbor = cborData;
         }
-        ObjectMapper mapper = new ObjectMapper(new CBORFactory());
-        parsedData = mapper.readValue(new ByteArrayInputStream(untaggedCbor), Map.class);
-        rootNode = mapper.readTree(untaggedCbor);
+        ObjectMapper mapper = CBORMapper.builder().build();
+        try {
+            parsedData = mapper.readValue(new ByteArrayInputStream(untaggedCbor), Map.class);
+            rootNode = mapper.readTree(untaggedCbor);
+        } catch (JacksonException e) {
+            throw new IOException(e.getMessage(), e);
+        }
 
         // point the base parser's target at tcRim so standard CoSWID fields
         // land on the same object as the TCG extensions, then run both init passes
@@ -59,15 +64,15 @@ public class TcgCompRimCoswidParser extends CoswidParser {
         JsonNode extension = rootNode.path(Integer.toString(CoswidItems.SOFTWARE_META_INT))
                 .path(Integer.toString(TcgCompRimCoswid.CRIM_TCG_COMPONENT_RIM_SW_META_INT));
         tcRim.setCrimBindingSpec(extension
-                .path(Integer.toString(tcRim.CRIM_BINDING_SPEC_INT)).asText());
+                .path(Integer.toString(tcRim.CRIM_BINDING_SPEC_INT)).asString(""));
         tcRim.setCrimBindingSpecVersion(extension
-                .path(Integer.toString(tcRim.CRIM_BINDING_SPEC_VERSION_INT)).asText());
+                .path(Integer.toString(tcRim.CRIM_BINDING_SPEC_VERSION_INT)).asString(""));
         tcRim.setCrimPayloadType(extension
-                .path(Integer.toString(tcRim.CRIM_PAYLOAD_TYPE_INT)).asText());
+                .path(Integer.toString(tcRim.CRIM_PAYLOAD_TYPE_INT)).asString(""));
         tcRim.setCrimComponentManufacturer(extension
-                .path(Integer.toString(tcRim.CRIM_COMPONENT_MANUFACTURER_INT)).asText());
+                .path(Integer.toString(tcRim.CRIM_COMPONENT_MANUFACTURER_INT)).asString(""));
         tcRim.setCrimComponentManufacturerId(extension
-                .path(Integer.toString(tcRim.CRIM_COMPONENT_MANUFACTURER_ID_INT)).asText());
+                .path(Integer.toString(tcRim.CRIM_COMPONENT_MANUFACTURER_ID_INT)).asString(""));
     }
 
 }

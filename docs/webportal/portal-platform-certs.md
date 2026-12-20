@@ -28,14 +28,29 @@ manufacturer of the device and the components contained within:
     <img src="../../images/portal-red-error.png" alt="clipboard" width="20" height="20" style="vertical-align:middle;">
     icon will appear instead.
 
+The ACA accepts Platform Certificates of the TCG Platform Certificate Profile 1.x and 2.x, as attribute certificates
+or (2.x) public key certificates, as Base, Delta and Rebase certificates. A platform has one Base certificate; a
+Rebase may follow it.
+
+A Platform Certificate is bound to an EK Credential when it references the EK Credential. Via an attribute certificate's
+holder. Or the certificate lists it among its cryptographic anchors (Profile 2.x, by issuer and serial number
+or by a hash over its signature) or in its Targeting Information extension (Profile 1.1). A public key certificate has
+no holder, so it is bound only through its cryptographic anchors. The ACA validates the Platform Certificates bound to
+the EK Credential the device presents.
+
 Fields of particular note when viewing a Platform Credential: 
 
-- The `Holder` field contains the CN and Certificate serial number of the EK Credential. The 
-serial number will hyperlink to the EK Credential, if present on the EK Credential page. 
-- The `System Platform Information` field contains information about the system’s manufacturer. 
+- `Certificate Kind` and `Platform Certificate Profile` show whether the certificate is an attribute or a public key
+certificate, and the profile and TCG credential specification versions it follows.
+- The `Holder` field contains the issuer and serial number of the certificate an attribute certificate names: the EK
+Credential, or for a Profile 1.1 Delta the certificate it updates. The serial number hyperlinks to that certificate
+when it is in the ACA. A public key certificate has no holder. The field links to an EK Credential its cryptographic
+anchors reference by issuer and serial number.
+- `Previous Platform Certificates` lists the certificates a Delta or Rebase builds on, linked when they are in the ACA.
+- The `System Platform Information` field contains the platform's manufacturer, model, version and serial number.
 The system information is defined by SMBIOS and adopted by most major computer manufacturers.
 - The `Components` section contains information about components within, to include manufacturer, 
-model, serial number, and revision.
+model, serial number, and revision. `All traits` lists every trait of a component as the certificate states it.
 
 For more information on Platform Certificates, see the
 [Platform Certificate](../background/inputs/platform-cert.md) page. 

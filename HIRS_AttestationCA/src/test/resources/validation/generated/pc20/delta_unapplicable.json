@@ -1,0 +1,53 @@
+{
+    "PLATFORM": {
+        "TRAITS": [
+            {
+                "traitCategory": "2.23.133.19.2.1",
+                "traitRegistry": "2.23.133.18.3.3",
+                "utf8": "Intel Corporation"
+            },
+            {
+                "traitCategory": "2.23.133.19.2.2",
+                "traitRegistry": "2.23.133.18.3.3",
+                "utf8": "DE3815TYKH"
+            },
+            {
+                "traitCategory": "2.23.133.19.2.3",
+                "traitRegistry": "2.23.133.18.3.3",
+                "utf8": "H26998-402"
+            },
+            {
+                "traitCategory": "2.23.133.19.2.4",
+                "traitRegistry": "2.23.133.18.3.3",
+                "utf8": "GETY421001GV"
+            }
+        ]
+    },
+    "COMPONENTS": [
+        {
+            "COMPONENTCLASS": {
+                "COMPONENTCLASSREGISTRY": "2.23.133.18.3.1",
+                "COMPONENTCLASSVALUE": "00060001"
+            },
+            "MANUFACTURER": "Kingston",
+            "MODEL": "9905428-155.A00LF",
+            "SERIAL": "DEADBEEF",
+            "REVISION": "0",
+            "FIELDREPLACEABLE": "true",
+            "STATUS": "removed"
+        },
+        {
+            "COMPONENTCLASS": {
+                "COMPONENTCLASSREGISTRY": "2.23.133.18.3.1",
+                "COMPONENTCLASSVALUE": "00060001"
+            },
+            "MANUFACTURER": "Kingston",
+            "MODEL": "9905428-155.A00LF",
+            "SERIAL": "5A6B7C8D",
+            "REVISION": "0",
+            "FIELDREPLACEABLE": "true",
+            "STATUS": "added"
+        }
+    ],
+    "PROPERTIES": []
+}

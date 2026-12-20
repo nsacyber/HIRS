@@ -1,8 +1,11 @@
 package hirs.attestationca.persist.entity.userdefined.certificate;
 
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.TPMSecurityAssertions;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.TPMSpecification;
 import org.junit.jupiter.api.Test;
+import paccor.tcg.credential.EKCertificateGenerationLocation;
+import paccor.tcg.credential.EKGenerationLocation;
+import paccor.tcg.credential.EKGenerationType;
+import paccor.tcg.credential.TPMSecurityAssertions;
+import paccor.tcg.credential.TPMSpecification;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -52,19 +55,19 @@ public class EndorsementCredentialTest {
         assertEquals("id:0D0C", ec.getVersion());
 
         final TPMSpecification spec = ec.getTpmSpecification();
-        assertEquals("1.2", spec.getFamily());
-        assertEquals(spec.getLevel(), BigInteger.valueOf(2));
-        assertEquals(spec.getRevision(), BigInteger.valueOf(TPM_SPEC_REVISION_NUM));
+        assertEquals("1.2", spec.getFamily().getString());
+        assertEquals(spec.getLevel().getValue(), BigInteger.valueOf(2));
+        assertEquals(spec.getRevision().getValue(), BigInteger.valueOf(TPM_SPEC_REVISION_NUM));
 
         final TPMSecurityAssertions asserts = ec.getTpmSecurityAssertions();
-        assertEquals(BigInteger.valueOf(0), asserts.getTpmSecAssertsVersion());
-        assertTrue(asserts.isFieldUpgradeable());
-        assertEquals(TPMSecurityAssertions.EkGenerationType.INJECTED,
-                asserts.getEkGenType());
-        assertEquals(TPMSecurityAssertions.EkGenerationLocation.TPM_MANUFACTURER,
-                asserts.getEkGenerationLocation());
-        assertEquals(TPMSecurityAssertions.EkGenerationLocation.TPM_MANUFACTURER,
-                asserts.getEkCertificateGenerationLocation());
+        assertEquals(BigInteger.valueOf(0), asserts.getVersion().getValue());
+        assertTrue(asserts.getFieldUpgradable().isTrue());
+        assertEquals(EKGenerationType.Enumerated.injected,
+                asserts.getEkGenerationType().getEnum());
+        assertEquals(EKGenerationLocation.Enumerated.tpmManufacturer,
+                asserts.getEkGenerationLocation().getEnum());
+        assertEquals(EKCertificateGenerationLocation.Enumerated.tpmManufacturer,
+                asserts.getEkCertificateGenerationLocation().getEnum());
     }
 
     /**
@@ -86,19 +89,19 @@ public class EndorsementCredentialTest {
         assertEquals("id:0D0C", ec.getVersion());
 
         final TPMSpecification spec = ec.getTpmSpecification();
-        assertEquals("1.2", spec.getFamily());
-        assertEquals(BigInteger.valueOf(2), spec.getLevel());
-        assertEquals(BigInteger.valueOf(TPM_SPEC_REVISION_NUM), spec.getRevision());
+        assertEquals("1.2", spec.getFamily().getString());
+        assertEquals(BigInteger.valueOf(2), spec.getLevel().getValue());
+        assertEquals(BigInteger.valueOf(TPM_SPEC_REVISION_NUM), spec.getRevision().getValue());
 
         final TPMSecurityAssertions asserts = ec.getTpmSecurityAssertions();
-        assertEquals(BigInteger.valueOf(0), asserts.getTpmSecAssertsVersion());
-        assertTrue(asserts.isFieldUpgradeable());
-        assertEquals(TPMSecurityAssertions.EkGenerationType.INJECTED,
-                asserts.getEkGenType());
-        assertEquals(TPMSecurityAssertions.EkGenerationLocation.TPM_MANUFACTURER,
-                asserts.getEkGenerationLocation());
-        assertEquals(TPMSecurityAssertions.EkGenerationLocation.TPM_MANUFACTURER,
-                asserts.getEkCertificateGenerationLocation());
+        assertEquals(BigInteger.valueOf(0), asserts.getVersion().getValue());
+        assertTrue(asserts.getFieldUpgradable().isTrue());
+        assertEquals(EKGenerationType.Enumerated.injected,
+                asserts.getEkGenerationType().getEnum());
+        assertEquals(EKGenerationLocation.Enumerated.tpmManufacturer,
+                asserts.getEkGenerationLocation().getEnum());
+        assertEquals(EKCertificateGenerationLocation.Enumerated.tpmManufacturer,
+                asserts.getEkCertificateGenerationLocation().getEnum());
     }
 
     /**
@@ -123,19 +126,19 @@ public class EndorsementCredentialTest {
         assertEquals("id:0D0C", ec.getVersion());
 
         final TPMSpecification spec = ec.getTpmSpecification();
-        assertEquals("1.2", spec.getFamily());
-        assertEquals(BigInteger.valueOf(2), spec.getLevel());
-        assertEquals(BigInteger.valueOf(TPM_SPEC_REVISION_NUM), spec.getRevision());
+        assertEquals("1.2", spec.getFamily().getString());
+        assertEquals(BigInteger.valueOf(2), spec.getLevel().getValue());
+        assertEquals(BigInteger.valueOf(TPM_SPEC_REVISION_NUM), spec.getRevision().getValue());
 
         final TPMSecurityAssertions asserts = ec.getTpmSecurityAssertions();
-        assertEquals(BigInteger.valueOf(0), asserts.getTpmSecAssertsVersion());
-        assertTrue(asserts.isFieldUpgradeable());
-        assertEquals(TPMSecurityAssertions.EkGenerationType.INJECTED,
-                asserts.getEkGenType());
-        assertEquals(TPMSecurityAssertions.EkGenerationLocation.TPM_MANUFACTURER,
-                asserts.getEkGenerationLocation());
-        assertEquals(TPMSecurityAssertions.EkGenerationLocation.TPM_MANUFACTURER,
-                asserts.getEkCertificateGenerationLocation());
+        assertEquals(BigInteger.valueOf(0), asserts.getVersion().getValue());
+        assertTrue(asserts.getFieldUpgradable().isTrue());
+        assertEquals(EKGenerationType.Enumerated.injected,
+                asserts.getEkGenerationType().getEnum());
+        assertEquals(EKGenerationLocation.Enumerated.tpmManufacturer,
+                asserts.getEkGenerationLocation().getEnum());
+        assertEquals(EKCertificateGenerationLocation.Enumerated.tpmManufacturer,
+                asserts.getEkCertificateGenerationLocation().getEnum());
     }
 
     /**
@@ -157,19 +160,19 @@ public class EndorsementCredentialTest {
         assertEquals("id:0D0C", ec.getVersion());
 
         final TPMSpecification spec = ec.getTpmSpecification();
-        assertEquals("1.2", spec.getFamily());
-        assertEquals(BigInteger.valueOf(2), spec.getLevel());
-        assertEquals(BigInteger.valueOf(TPM_SPEC_REVISION_NUM), spec.getRevision());
+        assertEquals("1.2", spec.getFamily().getString());
+        assertEquals(BigInteger.valueOf(2), spec.getLevel().getValue());
+        assertEquals(BigInteger.valueOf(TPM_SPEC_REVISION_NUM), spec.getRevision().getValue());
 
         final TPMSecurityAssertions asserts = ec.getTpmSecurityAssertions();
-        assertEquals(BigInteger.valueOf(0), asserts.getTpmSecAssertsVersion());
-        assertTrue(asserts.isFieldUpgradeable());
-        assertEquals(TPMSecurityAssertions.EkGenerationType.INJECTED,
-                asserts.getEkGenType());
-        assertEquals(TPMSecurityAssertions.EkGenerationLocation.TPM_MANUFACTURER,
-                asserts.getEkGenerationLocation());
-        assertEquals(TPMSecurityAssertions.EkGenerationLocation.TPM_MANUFACTURER,
-                asserts.getEkCertificateGenerationLocation());
+        assertEquals(BigInteger.valueOf(0), asserts.getVersion().getValue());
+        assertTrue(asserts.getFieldUpgradable().isTrue());
+        assertEquals(EKGenerationType.Enumerated.injected,
+                asserts.getEkGenerationType().getEnum());
+        assertEquals(EKGenerationLocation.Enumerated.tpmManufacturer,
+                asserts.getEkGenerationLocation().getEnum());
+        assertEquals(EKCertificateGenerationLocation.Enumerated.tpmManufacturer,
+                asserts.getEkCertificateGenerationLocation().getEnum());
     }
 
     /**
@@ -211,13 +214,13 @@ public class EndorsementCredentialTest {
         final EndorsementCredential ec = new EndorsementCredential(fPath);
 
         final TPMSecurityAssertions securityAssertions = ec.getTpmSecurityAssertions();
-        assertEquals(BigInteger.ONE, securityAssertions.getTpmSecAssertsVersion());
-        assertTrue(securityAssertions.isFieldUpgradeable());
-        assertEquals(TPMSecurityAssertions.EkGenerationType.INJECTED,
-                securityAssertions.getEkGenType());
-        assertEquals(TPMSecurityAssertions.EkGenerationLocation.TPM_MANUFACTURER,
-                securityAssertions.getEkGenerationLocation());
-        assertEquals(TPMSecurityAssertions.EkGenerationLocation.TPM_MANUFACTURER,
-                securityAssertions.getEkCertificateGenerationLocation());
+        assertEquals(BigInteger.ZERO, securityAssertions.getVersion().getValue());
+        assertTrue(securityAssertions.getFieldUpgradable().isTrue());
+        assertEquals(EKGenerationType.Enumerated.injected,
+                securityAssertions.getEkGenerationType().getEnum());
+        assertEquals(EKGenerationLocation.Enumerated.tpmManufacturer,
+                securityAssertions.getEkGenerationLocation().getEnum());
+        assertEquals(EKCertificateGenerationLocation.Enumerated.tpmManufacturer,
+                securityAssertions.getEkCertificateGenerationLocation().getEnum());
     }
 }

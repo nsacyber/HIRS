@@ -1,8 +1,5 @@
 package hirs.attestationca.persist.validation;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import hirs.attestationca.persist.entity.userdefined.info.ComponentInfo;
 import hirs.attestationca.persist.exceptions.SupplyChainValidatorException;
 import lombok.extern.slf4j.Slf4j;
@@ -10,10 +7,21 @@ import org.apache.commons.lang3.StringUtils;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.CertException;
 import org.bouncycastle.cert.X509AttributeCertificateHolder;
+import org.bouncycastle.cert.X509CertificateHolder;
+import org.bouncycastle.cert.jcajce.JcaX509CertificateHolder;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.operator.ContentVerifierProvider;
 import org.bouncycastle.operator.OperatorCreationException;
 import org.bouncycastle.operator.jcajce.JcaContentVerifierProviderBuilder;
+import org.bouncycastle.util.encoders.Hex;
+import paccor.crypto.IssuerCertificateChecker;
+import paccor.crypto.TrustPathResult;
+import paccor.json.HardwareManifestJsonHelper;
+import paccor.normalization.PlatformConfigurationNormalizer;
+import paccor.tcg.credential.ComponentClassTrait;
+import paccor.tcg.credential.TCGObjectIdentifier;
+import paccor.tcg.credential.TraitCollection;
+import paccor.tcg.credential.TraitMap;
 
 import javax.security.auth.x500.X500Principal;
 import java.io.IOException;
@@ -25,14 +33,15 @@ import java.security.NoSuchProviderException;
 import java.security.PublicKey;
 import java.security.Security;
 import java.security.SignatureException;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateEncodingException;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
+import java.time.Clock;
 import java.util.ArrayList;
-import java.util.Enumeration;
-import java.util.HashSet;
-import java.util.Iterator;
+import java.util.Collections;
 import java.util.List;
-import java.util.Set;
+import java.util.Locale;
 
 /**
  * Base class used for supply chain credential validators. This class provides common functionality and
@@ -82,228 +91,77 @@ public class SupplyChainCredentialValidator {
     }
 
     /**
-     * Attempts to check if the certificate is validated by certificates in a cert chain. The cert
-     * chain is expected to be stored in a non-ordered KeyStore (trust store). If the signing
-     * certificate for the target cert is found, but it is an intermediate cert, the validation will
-     * continue to try to find the signing cert of the intermediate cert. It will continue searching
-     * until it follows the chain up to a root (self-signed) cert.
+     * Checks that a certificate chains, through certificates in the trust store, to a self-signed trust anchor in it.
+     * Validity windows of the path's certificates are checked only when enforceValidity is set.
      *
-     * @param cert       certificate to validate
-     * @param trustStore trust store holding trusted root certificates and intermediate certificates
-     * @return the certificate chain if validation is successful
-     * @throws SupplyChainValidatorException if the verification is not successful
+     * @param cert            certificate to validate
+     * @param trustStore      trust store holding trusted root and intermediate certificates
+     * @param enforceValidity whether every certificate of the path must be within its validity window now
+     * @return validation result with the reasons when it fails
+     * @throws SupplyChainValidatorException if the certificate or trust store is missing or cannot be read
      */
-    public static String verifyCertificate(final X509AttributeCertificateHolder cert,
-                                           final KeyStore trustStore) throws SupplyChainValidatorException {
+    public static TrustPathResult checkCertificatePath(final X509Certificate cert, final KeyStore trustStore,
+                                                       final boolean enforceValidity)
+            throws SupplyChainValidatorException {
+        if (cert == null || trustStore == null) {
+            throw new SupplyChainValidatorException("Certificate or trust store is null");
+        }
         try {
-            if (cert == null || trustStore == null) {
-                throw new SupplyChainValidatorException("Certificate or trust store is null");
-            } else if (trustStore.size() == 0) {
+            List<X509CertificateHolder> certificates = trustStoreCertificates(trustStore);
+            if (certificates.isEmpty()) {
                 throw new SupplyChainValidatorException("Truststore is empty");
             }
-        } catch (KeyStoreException ksEx) {
-            log.error(
-                    "Error accessing trust store while trying to verify the X509 Attribute"
-                            + " Certificate Holder: {}", ksEx.getMessage());
-        }
-
-        try {
-            Set<X509Certificate> trustedCerts = new HashSet<>();
-            Enumeration<String> alias = trustStore.aliases();
-            while (alias.hasMoreElements()) {
-                trustedCerts.add((X509Certificate) trustStore.getCertificate(alias.nextElement()));
-            }
-
-            String certChainValidated = validateCertChain(cert, trustedCerts);
-            if (!certChainValidated.isEmpty()) {
-                log.error("Cert chain could not be validated");
-            }
-            return certChainValidated;
-        } catch (KeyStoreException ksEx) {
-            throw new SupplyChainValidatorException("Error with the trust store", ksEx);
+            return new IssuerCertificateChecker(Clock.systemUTC(), enforceValidity)
+                    .validateCertificate(new JcaX509CertificateHolder(cert), certificates);
+        } catch (CertificateEncodingException e) {
+            throw new SupplyChainValidatorException("The certificate could not be encoded", e);
         }
     }
 
     /**
-     * Attempts to check if the certificate is validated by certificates in a cert chain. The cert
-     * chain is expected to be stored in a non-ordered KeyStore (trust store). If the signing
-     * certificate for the target cert is found, but it is an intermediate cert, the validation will
-     * continue to try to find the signing cert of the intermediate cert. It will continue searching
-     * until it follows the chain up to a root (self-signed) cert.
+     * Checks that a certificate chains to a trust anchor in the trust store, without enforcing validity windows.
      *
      * @param cert       certificate to validate
-     * @param trustStore trust store holding trusted root certificates and intermediate certificates
-     * @return the certificate chain if validation is successful
-     * @throws SupplyChainValidatorException if the verification is not successful
+     * @param trustStore trust store holding trusted root and intermediate certificates
+     * @return true if the certificate chains to a trust anchor
+     * @throws SupplyChainValidatorException if the certificate or trust store is missing or cannot be read
      */
     public static boolean verifyCertificate(final X509Certificate cert,
                                             final KeyStore trustStore) throws SupplyChainValidatorException {
-        try {
-            if (cert == null || trustStore == null) {
-                throw new SupplyChainValidatorException("Certificate or trust store is null");
-            } else if (trustStore.size() == 0) {
-                throw new SupplyChainValidatorException("Truststore is empty");
-            }
-        } catch (KeyStoreException ksEx) {
-            log.error("Error accessing trust store while trying to verify the X509 Certificate: {}",
-                    ksEx.getMessage());
-        }
-
-        try {
-            Set<X509Certificate> trustedCerts = new HashSet<>();
-            Enumeration<String> alias = trustStore.aliases();
-
-            while (alias.hasMoreElements()) {
-                trustedCerts.add((X509Certificate) trustStore.getCertificate(alias.nextElement()));
-            }
-
-            return validateCertChain(cert, trustedCerts).isEmpty();
-        } catch (KeyStoreException ksEx) {
-            log.error("Error accessing keystore while trying to verify the X509 Certificate", ksEx);
-            throw new SupplyChainValidatorException(
-                    "Error accessing keystore while trying to verify the X509 Certificate", ksEx);
-        }
+        return checkCertificatePath(cert, trustStore, false).ok();
     }
 
     /**
-     * Attempts to check if an attribute certificate is validated by certificates in a cert chain.
-     * The cert chain is represented as a Set of X509Certificates. If the signing certificate for
-     * the target cert is found, but it is an intermediate cert, the validation will continue to try
-     * to find the signing cert of the intermediate cert. It will continue searching until it
-     * follows the chain up to a root (self-signed) cert.
+     * The certificates in a trust store.
      *
-     * @param cert            certificate to validate
-     * @param additionalCerts Set of certs to validate against
-     * @return String status of the cert chain validation -
-     * blank if successful, error message otherwise
-     * @throws SupplyChainValidatorException tried to validate using null certificates
+     * @param trustStore the trust store
+     * @return its certificates
+     * @throws SupplyChainValidatorException if the trust store cannot be read
      */
-    public static String validateCertChain(final X509AttributeCertificateHolder cert,
-                                           final Set<X509Certificate> additionalCerts)
+    public static List<X509CertificateHolder> trustStoreCertificates(final KeyStore trustStore)
             throws SupplyChainValidatorException {
-        if (cert == null || additionalCerts == null) {
-            throw new SupplyChainValidatorException(
-                    "Certificate or validation certificates are null");
-        }
-        if (additionalCerts.isEmpty()) {
-            return "No certificates available for chain validation";
-        }
-        final String intCAError = "Intermediate signing cert found, check for CA cert";
-        String foundRootOfCertChain = "";
-        X509Certificate nextInChain = null;
-        Set<X509Certificate> visitedCerts = new HashSet<>();
-
-        do {
-            foundRootOfCertChain = "";
-            for (X509Certificate trustedCert : additionalCerts) {
-                boolean issuerMatchesSubject = false;
-                boolean signatureMatchesPublicKey = false;
-                if (nextInChain != null) {
-                    issuerMatchesSubject = issuerMatchesSubjectDN(nextInChain, trustedCert);
-                    signatureMatchesPublicKey = signatureMatchesPublicKey(nextInChain,
-                            trustedCert);
-                } else {
-                    issuerMatchesSubject = issuerMatchesSubjectDN(cert, trustedCert);
-                    signatureMatchesPublicKey = signatureMatchesPublicKey(cert, trustedCert);
-                }
-
-                if (issuerMatchesSubject && signatureMatchesPublicKey) {
-                    if (isSelfSigned(trustedCert)) {
-                        log.info("CA Root found while validating the X509 Attribute Certificate Holder.");
-                        return "";
-                    } else {
-                        if (!visitedCerts.add(trustedCert)) {
-                            log.warn("Circular certificate chain detected");
-                            return "Circular certificate chain detected";
-                        }
-                        foundRootOfCertChain = intCAError;
-                        nextInChain = trustedCert;
-                        break;
-                    }
-                } else {
-                    if (!issuerMatchesSubject) {
-                        foundRootOfCertChain = "Issuer DN does not match Subject DN";
-                    }
-                    if (!signatureMatchesPublicKey) {
-                        foundRootOfCertChain = "Certificate signature failed to verify";
-                    }
+        try {
+            List<X509CertificateHolder> certificates = new ArrayList<>();
+            for (String alias : Collections.list(trustStore.aliases())) {
+                Certificate certificate = trustStore.getCertificate(alias);
+                if (certificate != null) {
+                    certificates.add(new X509CertificateHolder(certificate.getEncoded()));
                 }
             }
-        } while (foundRootOfCertChain.equals(intCAError));
-
-        log.error(foundRootOfCertChain);
-        return foundRootOfCertChain;
+            return certificates;
+        } catch (KeyStoreException | CertificateEncodingException | IOException e) {
+            throw new SupplyChainValidatorException("Error reading the trust store", e);
+        }
     }
 
     /**
-     * Attempts to check if a public-key certificate is validated by certificates in a cert chain.
-     * The cert chain is represented as a Set of X509Certificates. If the signing certificate for
-     * the target cert is found, but it is an intermediate cert, the validation will continue to try
-     * to find the signing cert of the intermediate cert. It will continue searching until it
-     * follows the chain up to a root (self-signed) cert.
-     *
-     * @param cert            certificate to validate
-     * @param additionalCerts Set of certs to validate against
-     * @return String status of the cert chain validation -
-     * blank if successful, error message otherwise
-     * @throws SupplyChainValidatorException tried to validate using null certificates
-     */
-    public static String validateCertChain(final X509Certificate cert,
-                                           final Set<X509Certificate> additionalCerts)
-            throws SupplyChainValidatorException {
-        if (cert == null || additionalCerts == null) {
-            throw new SupplyChainValidatorException(
-                    "Certificate or validation certificates are null");
-        }
-        if (additionalCerts.isEmpty()) {
-            return "No certificates available for chain validation";
-        }
-        final String intCAError = "Intermediate signing cert found, check for CA cert";
-        String foundRootOfCertChain = "";
-        X509Certificate startOfChain = cert;
-        Set<X509Certificate> visitedCerts = new HashSet<>();
-
-        do {
-            foundRootOfCertChain = "";
-            for (X509Certificate trustedCert : additionalCerts) {
-                boolean issuerMatchesSubject = issuerMatchesSubjectDN(startOfChain, trustedCert);
-                boolean signatureMatchesPublicKey = signatureMatchesPublicKey(startOfChain,
-                        trustedCert);
-                if (issuerMatchesSubject && signatureMatchesPublicKey) {
-                    if (isSelfSigned(trustedCert)) {
-                        log.info("CA Root found while validating X509 Certificate.");
-                        return "";
-                    } else {
-                        if (!visitedCerts.add(trustedCert)) {
-                            log.warn("Circular certificate chain detected");
-                            return "Circular certificate chain detected";
-                        }
-                        foundRootOfCertChain = intCAError;
-                        startOfChain = trustedCert;
-                        break;
-                    }
-                } else {
-                    if (!issuerMatchesSubject) {
-                        foundRootOfCertChain = "Issuer DN does not match Subject DN";
-                    }
-                    if (!signatureMatchesPublicKey) {
-                        foundRootOfCertChain = "Certificate signature failed to verify";
-                    }
-                }
-            }
-        } while (foundRootOfCertChain.equals(intCAError));
-
-        log.warn(foundRootOfCertChain);
-        return foundRootOfCertChain;
-    }
-
-    /**
-     * Parses the output from PACCOR's allcomponents.sh script into ComponentInfo objects.
+     * Parses the hardware manifest a provisioner reports into ComponentInfo objects,
+     * through paccor's {@link HardwareManifestJsonHelper}.
      *
      * @param hostName     the host machine associated with the component
-     * @param paccorOutput the output from PACCOR's allcomponents.sh
+     * @param paccorOutput the hardware manifest
      * @return a list of ComponentInfo objects built from paccorOutput
-     * @throws java.io.IOException if something goes wrong parsing the JSON
+     * @throws java.io.IOException if the manifest cannot be read
      */
     public static List<ComponentInfo> getComponentInfoFromPaccorOutput(final String hostName,
                                                                        final String paccorOutput)
@@ -311,40 +169,17 @@ public class SupplyChainCredentialValidator {
         List<ComponentInfo> componentInfoList = new ArrayList<>();
 
         if (StringUtils.isNotEmpty(paccorOutput)) {
-            ObjectMapper objectMapper = new ObjectMapper(new JsonFactory());
-            JsonNode rootNode = objectMapper.readTree(paccorOutput);
-            Iterator<JsonNode> jsonComponentNodes
-                    = rootNode.findValue("COMPONENTS").elements();
-            while (jsonComponentNodes.hasNext()) {
-                JsonNode next = jsonComponentNodes.next();
-
-                List<JsonNode> compClassNodes = next.findValues("COMPONENTCLASS");
-                if (compClassNodes.isEmpty()) {
-                    componentInfoList.add(new ComponentInfo(hostName,
-                            getJSONNodeValueAsText(next, "MANUFACTURER"),
-                            getJSONNodeValueAsText(next, "MODEL"),
-                            getJSONNodeValueAsText(next, "SERIAL"),
-                            getJSONNodeValueAsText(next, "REVISION")));
-                } else {
-                    // version 2
-                    String componentClassValue = StringUtils.EMPTY;
-                    String componentClassRegistry = StringUtils.EMPTY;
-
-                    for (JsonNode subNode : compClassNodes) {
-                        componentClassValue = getJSONNodeValueAsText(subNode,
-                                "COMPONENTCLASSVALUE");
-                        componentClassRegistry = getJSONNodeValueAsText(subNode,
-                                "COMPONENTCLASSREGISTRY");
-                    }
-
-                    componentInfoList.add(new ComponentInfo(hostName,
-                            getJSONNodeValueAsText(next, "MANUFACTURER"),
-                            getJSONNodeValueAsText(next, "MODEL"),
-                            getJSONNodeValueAsText(next, "SERIAL"),
-                            getJSONNodeValueAsText(next, "REVISION"),
-                            componentClassValue,
-                            componentClassRegistry));
-                }
+            HardwareManifestJsonHelper manifest;
+            try {
+                manifest = HardwareManifestJsonHelper.fromJson(paccorOutput);
+            } catch (RuntimeException e) {
+                throw new IOException("The hardware manifest could not be read: " + e.getMessage(), e);
+            }
+            if (manifest == null) {
+                throw new IOException("The hardware manifest could not be read");
+            }
+            for (TraitMap component : manifestComponents(manifest)) {
+                componentInfoList.add(componentInfo(hostName, TraitCollection.from(component)));
             }
         }
 
@@ -352,17 +187,41 @@ public class SupplyChainCredentialValidator {
     }
 
     /**
-     * Helper method that attempts to retrieve the value as text from the provided Json Node.
+     * The manifest's components as canonical traits, from whichever platform configuration form it uses.
      *
-     * @param node      json node
-     * @param fieldName field name
-     * @return string json node value
+     * @param manifest the hardware manifest
+     * @return its components; empty if it states none
      */
-    private static String getJSONNodeValueAsText(final JsonNode node, final String fieldName) {
-        if (node.hasNonNull(fieldName)) {
-            return node.findValue(fieldName).textValue();
+    static List<TraitMap> manifestComponents(final HardwareManifestJsonHelper manifest) {
+        if (manifest.pcV3() != null) {
+            return PlatformConfigurationNormalizer.componentsForValidation(manifest.pcV3());
         }
-        return "";
+        if (manifest.pcV2() != null) {
+            return PlatformConfigurationNormalizer.componentsForValidation(manifest.pcV2());
+        }
+        if (manifest.pcV1() != null) {
+            return PlatformConfigurationNormalizer.componentsForValidation(manifest.pcV1());
+        }
+        return List.of();
+    }
+
+    private static ComponentInfo componentInfo(final String hostName, final TraitCollection traits) {
+        String manufacturer = traits.firstStringWithCategory(TCGObjectIdentifier.tcgTrCatComponentManufacturer)
+                .orElse(StringUtils.EMPTY);
+        String model = traits.firstStringWithCategory(TCGObjectIdentifier.tcgTrCatComponentModel)
+                .orElse(StringUtils.EMPTY);
+        String serial = traits.firstStringWithCategory(TCGObjectIdentifier.tcgTrCatComponentSerial)
+                .orElse(StringUtils.EMPTY);
+        String revision = traits.firstStringWithCategory(TCGObjectIdentifier.tcgTrCatComponentRevision)
+                .orElse(StringUtils.EMPTY);
+        return traits.stream()
+                .filter(ComponentClassTrait.class::isInstance)
+                .map(ComponentClassTrait.class::cast)
+                .findFirst()
+                .map(componentClass -> new ComponentInfo(hostName, manufacturer, model, serial, revision,
+                        Hex.toHexString(componentClass.getTraitValue().getOctets()).toUpperCase(Locale.ROOT),
+                        componentClass.getTraitRegistry().getId()))
+                .orElseGet(() -> new ComponentInfo(hostName, manufacturer, model, serial, revision));
     }
 
     /**
