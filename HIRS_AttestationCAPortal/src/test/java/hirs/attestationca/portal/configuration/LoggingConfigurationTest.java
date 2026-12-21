@@ -62,6 +62,7 @@ public class LoggingConfigurationTest {
             environment.setActiveProfiles(profile);
         }
         LoggingSystem system = LoggingSystem.get(getClass().getClassLoader());
+        system.cleanUp();
         system.beforeInitialize();
         try {
             system.initialize(new LoggingInitializationContext(environment), "classpath:" + resource, null);

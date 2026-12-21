@@ -10,12 +10,12 @@ import com.authlete.cbor.CBORPairList;
 import com.authlete.cbor.CBORString;
 import com.authlete.cbor.CBORTaggedItem;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.databind.module.SimpleModule;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
 import hirs.utils.rim.unsignedRim.cbor.ietfCorim.comid.Comid;
 import hirs.utils.rim.unsignedRim.cbor.ietfCoswid.Coswid;
 import hirs.utils.rim.unsignedRim.cbor.ietfCoswid.CoswidParser;
@@ -300,7 +300,7 @@ public class CoRimParser extends CoRim {
                 // Add serializer for hexadecimal byte[] printing
                 .addModule(new SimpleModule().addSerializer(byte[].class, new HexByteArraySerializer()))
                 .enable(SerializationFeature.INDENT_OUTPUT)
-                .defaultPropertyInclusion(JsonInclude.Value.ALL_NON_NULL)
+                .changeDefaultPropertyInclusion(inclusion -> JsonInclude.Value.ALL_NON_NULL)
                 .propertyNamingStrategy(PropertyNamingStrategies.KEBAB_CASE)
                 .build();
 
@@ -308,7 +308,7 @@ public class CoRimParser extends CoRim {
             returnString += indent + "CoMID at index " + currComid + ":" + "\n";
             try {
                 returnString += mapper.writeValueAsString(comidList.get(currComid)).indent(4);
-            } catch (final JsonProcessingException e) {
+            } catch (final JacksonException e) {
                 throw new RuntimeException(e);
             }
         }

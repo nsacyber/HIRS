@@ -38,10 +38,10 @@ public class IssuedCertificatesPageControllerTest extends PageControllerTest {
             = "/endorsement_credentials/tpmcert.pem";
 
     private static final String TEST_PLATFORM_CREDENTIAL
-            = "/platform_credentials/Intel_pc.cer";
+            = "/platform_credentials/nuc_plat_cert_1-1.pem";
 
     private static final String TEST_PLATFORM_CREDENTIAL_2
-            = "/platform_credentials/Intel_pc2.pem";
+            = "/platform_credentials/basic_plat_cert_2-0.pem";
 
     private static final String ISSUED_CLIENT_CERT
             = "/certificates/sample_identity_cert.cer";

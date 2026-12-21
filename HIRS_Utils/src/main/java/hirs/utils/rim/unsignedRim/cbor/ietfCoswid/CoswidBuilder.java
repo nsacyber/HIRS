@@ -2,9 +2,10 @@ package hirs.utils.rim.unsignedRim.cbor.ietfCoswid;
 
 import com.authlete.cbor.CBORByteArray;
 import com.authlete.cbor.CBORTaggedItem;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.dataformat.cbor.CBORFactory;
-import com.fasterxml.jackson.dataformat.cbor.CBORGenerator;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.dataformat.cbor.CBORGenerator;
+import tools.jackson.dataformat.cbor.CBORMapper;
 import hirs.utils.rim.unsignedRim.common.IanaHashAlg;
 
 import java.io.ByteArrayOutputStream;
@@ -112,7 +113,7 @@ public class CoswidBuilder extends Coswid {
      */
     public ByteArrayOutputStream initCoswid(final ByteArrayOutputStream out) {
         try {
-            cborGen = new CBORFactory().createGenerator(out);  // ioContext.getEncoding()
+            cborGen = (CBORGenerator) CBORMapper.builder().build().createGenerator(out);
             cborGen.writeStartObject();
             // Software Entity - Note CoSwid places SWID software element items in top level map
             addStringAttribute(getLang(), CoswidItems.LANG_INT, out);
@@ -124,7 +125,7 @@ public class CoswidBuilder extends Coswid {
             addBooleanAttribute(isSupplemental(), CoswidItems.SUPPLEMENTAL_INT, out);
             addBooleanAttribute(isCorpus(), CoswidItems.CORPUS_INT, out);
             // Entity - Create array and add Entity defined attributes
-            cborGen.writeFieldId(CoswidItems.ENTITY_INT);
+            cborGen.writePropertyId(CoswidItems.ENTITY_INT);
             cborGen.writeStartObject();
             addStringAttribute(getSwidEntityName(), CoswidItems.ENTITY_NAME_INT, out);
             addStringAttribute(getRegId(), CoswidItems.REG_ID_INT, out);
@@ -132,13 +133,13 @@ public class CoswidBuilder extends Coswid {
             addStringAttribute(getThumbprint(), CoswidItems.THUMBPRINT_INT, out);
             cborGen.writeEndObject();
             // Link - Create array and add link attributes
-            cborGen.writeFieldId(CoswidItems.LINK_INT);
+            cborGen.writePropertyId(CoswidItems.LINK_INT);
             cborGen.writeStartObject();
             addStringAttribute(getHref(), CoswidItems.HREF_INT, out);
             addStringAttribute(getRel(), CoswidItems.REL_INT, out);
             cborGen.writeEndObject();
             // Meta -  NIST IR 8060, TCG PC Client RIM, and TCG Component RIM
-            cborGen.writeFieldId(CoswidItems.SOFTWARE_META_INT);
+            cborGen.writePropertyId(CoswidItems.SOFTWARE_META_INT);
             cborGen.writeStartObject();
             // Meta - NIST IR 8060 specific fields
             addStringAttribute(getColloquialVersion(), CoswidItems.COLLOQUIAL_VERSION_INT, out);
@@ -153,7 +154,7 @@ public class CoswidBuilder extends Coswid {
             writeSoftwareMetaExtensions(out);
             cborGen.writeEndObject();
             cborGen.flush();
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException("Error building CoSwid Object: " + e.getMessage());
         }
         return out;
@@ -180,7 +181,7 @@ public class CoswidBuilder extends Coswid {
             //cborGen.writeEndObject();  // For Meta
             cborGen.writeEndObject(); // For the Entire RIM
             cborGen.flush();
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
         return out;
@@ -203,9 +204,9 @@ public class CoswidBuilder extends Coswid {
             return;
         }
         try {
-            cborGen.writeFieldId(fieldItem); // index
+            cborGen.writePropertyId(fieldItem); // index
             cborGen.writeString(attribute);  // value
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }
@@ -220,9 +221,9 @@ public class CoswidBuilder extends Coswid {
     protected void addIntAttribute(final int attribute, final int fieldItem,
                                    final ByteArrayOutputStream out) {
         try {
-            cborGen.writeFieldId(fieldItem); // index
+            cborGen.writePropertyId(fieldItem); // index
             cborGen.writeNumber(attribute);  // value
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }
@@ -237,9 +238,9 @@ public class CoswidBuilder extends Coswid {
     protected void addBooleanAttribute(final boolean attribute, final int fieldItem,
                                        final ByteArrayOutputStream out) {
         try {
-            cborGen.writeFieldId(fieldItem); // index
+            cborGen.writePropertyId(fieldItem); // index
             cborGen.writeBoolean(attribute);  // value
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }
@@ -253,9 +254,9 @@ public class CoswidBuilder extends Coswid {
     protected void addTagId(final String tagId, final ByteArrayOutputStream out) {
         byte[] bytes = convertUUIDtoBytes(tagId);
         try {
-            cborGen.writeFieldId(CoswidItems.TAG_ID_INT);
+            cborGen.writePropertyId(CoswidItems.TAG_ID_INT);
             cborGen.writeBinary(bytes, 0, bytes.length);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }
@@ -276,9 +277,9 @@ public class CoswidBuilder extends Coswid {
             roleArray[i] = roleLookup(roleList[i]);
         }
         try {
-            cborGen.writeFieldId(roleIndex);
+            cborGen.writePropertyId(roleIndex);
             cborGen.writeArray(roleArray, 0, roleList.length);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }
@@ -330,7 +331,7 @@ public class CoswidBuilder extends Coswid {
     protected void createPayload(final JsonNode payloadNode, final ByteArrayOutputStream out) {
 
         try {
-            cborGen.writeFieldId(CoswidItems.PAYLOAD_INT); // Add payload map
+            cborGen.writePropertyId(CoswidItems.PAYLOAD_INT); // Add payload map
             cborGen.writeStartObject();
             Set<Map.Entry<String, JsonNode>> fields = payloadNode.properties();
 
@@ -342,12 +343,12 @@ public class CoswidBuilder extends Coswid {
                 } else if (fieldKey.compareToIgnoreCase("File") == 0) {
                     prepFile(field.getValue(), out);
                 } else {
-                    String value = field.getValue().textValue();
+                    String value = field.getValue().stringValue(null);
                     addStringAttribute(fieldKey, CoswidItems.getIndex(value), out);
                 }
                 cborGen.writeEndObject();
             }
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw new RuntimeException(e);
         }
     }
@@ -360,17 +361,17 @@ public class CoswidBuilder extends Coswid {
      * @throws IOException if an issue occur when updating cbor data
      */
     protected void createDirectory(final JsonNode node, final ByteArrayOutputStream out) throws IOException {
-        cborGen.writeFieldId(CoswidItems.DIRECTORY_INT); // Add Directory map
+        cborGen.writePropertyId(CoswidItems.DIRECTORY_INT); // Add Directory map
         cborGen.writeStartObject();
         Set<Map.Entry<String, JsonNode>> fields = node.properties();
         for (Map.Entry<String, JsonNode> field : fields) {
             String fieldKey = field.getKey();
 
             if (fieldKey.compareToIgnoreCase("File") == 0) {
-                cborGen.writeFieldId(CoswidItems.FILE_INT); // Add payload map
+                cborGen.writePropertyId(CoswidItems.FILE_INT); // Add payload map
                 prepFile(field.getValue(), out);
             } else {
-                String value = field.getValue().textValue();
+                String value = field.getValue().stringValue(null);
                 addStringAttribute(value, CoswidItems.getIndex(fieldKey), out);
             }
         }
@@ -400,16 +401,16 @@ public class CoswidBuilder extends Coswid {
                 String fieldKey = field.getKey();
 
                 if (fieldKey.compareToIgnoreCase(CoswidItems.FILE_STR) == 0) {
-                    String value = field.getValue().textValue();
+                    String value = field.getValue().stringValue(null);
                     addStringAttribute(value, CoswidItems.getIndex(fieldKey), out);
                 } else if (fieldKey.compareToIgnoreCase(CoswidItems.SIZE_STR) == 0) {
-                    int value = Integer.parseInt(field.getValue().textValue());
+                    int value = Integer.parseInt(field.getValue().stringValue(null));
                     addIntAttribute(value, CoswidItems.getIndex(fieldKey), out);
                 } else if (fieldKey.compareToIgnoreCase(CoswidItems.HASH_STR) == 0) {
-                    String value = field.getValue().textValue();
+                    String value = field.getValue().stringValue(null);
                     createFileHash(out, value, IanaHashAlg.SHA_256);
                 } else {
-                    String value = field.getValue().textValue();
+                    String value = field.getValue().stringValue(null);
                     addStringAttribute(value, CoswidItems.getIndex(fieldKey), out);
                 }
             }
@@ -437,12 +438,12 @@ public class CoswidBuilder extends Coswid {
         byte[] hashByteArray = hexTool.parseHex(hash);
 
         try {
-            cborGen.writeFieldId(CoswidItems.HASH_INT);
+            cborGen.writePropertyId(CoswidItems.HASH_INT);
             cborGen.writeStartArray();
             cborGen.writeNumber(alg.getAlgId());
             cborGen.writeBinary(hashByteArray);
             cborGen.writeEndArray();
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }

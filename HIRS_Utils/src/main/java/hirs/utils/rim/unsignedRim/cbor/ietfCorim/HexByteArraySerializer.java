@@ -1,10 +1,8 @@
 package hirs.utils.rim.unsignedRim.cbor.ietfCorim;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.ser.std.StdSerializer;
-
-import java.io.IOException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.ser.std.StdSerializer;
 
 /**
  * Custom serialization helper class for Jackson printing of byte arrays.
@@ -20,11 +18,11 @@ public class HexByteArraySerializer extends StdSerializer<byte[]> {
      *
      * @param value The input array of bytes.
      * @param gen The {@link JsonGenerator} used for printing.
-     * @param provider The provider used for serialization.
+     * @param context The context used for serialization.
      */
     @Override
     public void serialize(final byte[] value, final JsonGenerator gen,
-                          final SerializerProvider provider) throws IOException {
+                          final SerializationContext context) {
         StringBuilder sb = new StringBuilder();
         for (byte b : value) {
             sb.append(String.format("%02x", b));

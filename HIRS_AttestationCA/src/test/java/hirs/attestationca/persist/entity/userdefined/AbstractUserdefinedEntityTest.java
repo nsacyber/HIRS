@@ -53,35 +53,28 @@ public class AbstractUserdefinedEntityTest {
     public static final String FAKE_ROOT_CA_SUBJECT_KEY_IDENTIFIER_HEX =
             "58ec313a1699f94c1c8c4e2c6412402b258f0177";
     /**
-     * Location of a test platform attribute cert.
+     * Invalid platform attribute certificate whose subject alternative name is not a GeneralNames sequence.
      */
     public static final String TEST_PLATFORM_CERT_1 =
             "/validation/platform_credentials/Intel_pc1.cer";
     /**
-     * Location of another, slightly different platform attribute cert.
-     */
-    public static final String TEST_PLATFORM_CERT_2 =
-            "/validation/platform_credentials/Intel_pc2.cer";
-    /**
-     * Location of another, slightly different platform attribute cert.
-     */
-    public static final String TEST_PLATFORM_CERT_3 =
-            "/validation/platform_credentials/Intel_pc3.cer";
-    /**
-     * Platform cert with comma separated baseboard and chassis serial number.
-     */
-    public static final String TEST_PLATFORM_CERT_4 =
-            "/validation/platform_credentials/Intel_pc4.pem";
-    /**
-     * Another platform cert with comma separated baseboard and chassis serial number.
-     */
-    public static final String TEST_PLATFORM_CERT_5 =
-            "/validation/platform_credentials/Intel_pc5.pem";
-    /**
-     * Location of another, slightly different platform attribute cert.
+     * Platform Certificate 1.1 base certificate, re-encoded from TPM_INTC_Platform_Cert_RSA.txt with a
+     * fixed TCG credential specification attribute.
      */
     public static final String TEST_PLATFORM_CERT_6 =
+            "/validation/platform_credentials/TPM_INTC_Platform_Cert_RSA_reencoded.der";
+    /**
+     * Invalid Platform Certificate 1.1 base certificate.
+     * TCG credential specification attribute wraps its value in an extra SEQUENCE.
+     * TEST_PLATFORM_CERT_6 is its correctly encoded copy.
+     */
+    public static final String TEST_PLATFORM_CERT_6_WRAPPED_SPECIFICATION =
             "/validation/platform_credentials/TPM_INTC_Platform_Cert_RSA.txt";
+    /**
+     * Platform Certificate 1.0, PEM with an ATTRIBUTE CERTIFICATE label.
+     */
+    public static final String TEST_PLATFORM_CERT_7 =
+            "/validation/platform_credentials/plat_cert1.pem";
     /**
      * Dummy message for supply chain validation test.
      */

@@ -1,13 +1,6 @@
 package hirs.attestationca.persist.entity.userdefined.certificate;
 
-import com.google.common.base.Preconditions;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.ComponentIdentifier;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.PlatformConfigurationV1;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.TBBSecurityAssertion;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.URIReference;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.V2.ComponentIdentifierV2;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.V2.PlatformConfigurationV2;
-import hirs.attestationca.persist.util.CredentialHelper;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Transient;
@@ -21,112 +14,89 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.bouncycastle.asn1.ASN1Encodable;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
-import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.DERIA5String;
-import org.bouncycastle.asn1.DERNull;
-import org.bouncycastle.asn1.x500.AttributeTypeAndValue;
-import org.bouncycastle.asn1.x500.RDN;
-import org.bouncycastle.asn1.x500.X500Name;
-import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
-import org.bouncycastle.asn1.x509.Attribute;
-import org.bouncycastle.asn1.x509.AttributeCertificateInfo;
 import org.bouncycastle.asn1.x509.CertificatePolicies;
-import org.bouncycastle.asn1.x509.Extension;
-import org.bouncycastle.asn1.x509.GeneralName;
-import org.bouncycastle.asn1.x509.GeneralNames;
+import org.bouncycastle.asn1.x509.Extensions;
 import org.bouncycastle.asn1.x509.PolicyInformation;
+import org.bouncycastle.asn1.x509.PolicyQualifierId;
 import org.bouncycastle.asn1.x509.PolicyQualifierInfo;
 import org.bouncycastle.asn1.x509.UserNotice;
+import org.bouncycastle.cert.X509CertificateHolder;
+import paccor.cert.CertType;
+import paccor.cert.PlatformCertificate;
+import paccor.cert.SubjectAlternativeNameHelper;
+import paccor.normalization.PlatformConfigurationNormalizer;
+import paccor.tcg.credential.PlatformConfigurationV3;
+import paccor.tcg.credential.OidNames;
+import paccor.tcg.credential.PlatformConfiguration;
+import paccor.tcg.credential.PlatformConfigurationV2;
+import paccor.tcg.credential.TBBSecurityAssertions;
+import paccor.tcg.credential.URIReference;
+import paccor.tcg.credential.TCGObjectIdentifier;
+import paccor.tcg.credential.TCGPlatformSpecification;
+import paccor.tcg.credential.TCGSpecificationVersion;
+import paccor.tcg.credential.TraitCollection;
+import paccor.tcg.credential.TraitMap;
 
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.file.Path;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
- * This class persists Platform credentials by extending the base Certificate
- * class with fields unique to a Platform credentials, as defined in the Trusted
- * Computing Group Credential Profiles, specification v.1.2.
+ * This class persists Platform credentials by extending the base Certificate class with fields unique to a Platform
+ * credential, as defined in the TCG Platform Certificate Profile (versions 1.0, 1.1 and 2.x). The certificate may be an
+ * attribute certificate (AC) or, for version 2.x, a public key certificate (PKC).
  */
 @Getter
 @Setter
 @Slf4j
-@EqualsAndHashCode(callSuper = false)
+@EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 public class PlatformCredential extends DeviceAssociatedCertificate {
 
     /**
-     * TCPA Trusted Platform Endorsement.
-     */
-    public static final String CERTIFICATE_TYPE_1_2 = "TCPA Trusted Platform Endorsement";
-
-    /**
-     * TCG Trusted Platform Endorsement.
+     * TCG Trusted Platform Endorsement: the userNotice every TCG Platform Certificate profile requires in its
+     * certificate policies.
      */
     public static final String CERTIFICATE_TYPE_2_0 = "TCG Trusted Platform Endorsement";
-    private static final int TCG_SPECIFICATION_LENGTH = 3;
-
-    // These are Object Identifiers (OIDs) for sections in the credentials
-    private static final String POLICY_QUALIFIER_CPSURI = "1.3.6.1.5.5.7.2.1";
-    private static final String POLICY_QUALIFIER_USER_NOTICE = "1.3.6.1.5.5.7.2.2";
-
-    // OID for TCG Attributes
-    private static final String PLATFORM_MANUFACTURER = "2.23.133.2.4";
-    private static final String PLATFORM_MODEL = "2.23.133.2.5";
-    private static final String PLATFORM_VERSION = "2.23.133.2.6";
-    private static final String PLATFORM_SERIAL = "2.23.133.2.23";
-    private static final String PLATFORM_BASEBOARD_CHASSIS_COMBINED = "2.23.133.5.1.6";
-
-    // OID for TCG Platform Class Common Attributes
-    private static final String PLATFORM_MANUFACTURER_2_0 = "2.23.133.5.1.1";
-    private static final String PLATFORM_MODEL_2_0 = "2.23.133.5.1.4";
-    private static final String PLATFORM_VERSION_2_0 = "2.23.133.5.1.5";
-    private static final String PLATFORM_SERIAL_2_0 = "2.23.133.5.1.6";
-
-    // OID for Certificate Attributes
-    private static final String TCG_PLATFORM_SPECIFICATION = "2.23.133.2.17";
-    private static final String TPM_SECURITY_ASSERTION = "2.23.133.2.18";
-    private static final String TBB_SECURITY_ASSERTION = "2.23.133.2.19";
-    private static final String TCG_CREDENTIAL_SPECIFICATION = "2.23.133.2.23";
-    private static final String PLATFORM_CONFIGURATION_URI = "2.23.133.5.1.3";
-    private static final String PLATFORM_CONFIGURATION = "2.23.133.5.1.7.1";
-    private static final String PLATFORM_CONFIGURATION_V2 = "2.23.133.5.1.7.2";
-    private static final String PLATFORM_CREDENTIAL_TYPE = "2.23.133.2.25";
-    private static final String PLATFORM_BASE_CERT = "2.23.133.8.2";
-    private static final String PLATFORM_DELTA_CERT = "2.23.133.8.5";
 
     /**
-     * TCG Platform Specification values
-     * At this time these are placeholder values.
+     * Chain type of a base platform certificate.
      */
-    private static final Map<String, String> TCG_PLATFORM_MAP = new HashMap<>() {{
-        put("#00000000", "Unclassified");
-        put("#00000001", "PC Client");
-        put("#00000002", "PDA");
-        put("#00000003", "CELLPHONE");
-        put("#00000004", "SERVER");
-        put("#00000005", "PERIPHERAL");
-        put("#00000006", "TSS");
-        put("#00000007", "STORAGE");
-        put("#00000008", "AUTHENTICATION");
-        put("#00000009", "EMBEDDED");
-        put("#00000010", "HARD COPY");
-        put("#00000011", "INFRASTRUCTURE");
-        put("#00000012", "VIRTUALIZATION");
-        put("#00000013", "TNC");
-        put("#00000014", "MULTI-TENANT");
-    }};
+    public static final String CHAIN_TYPE_BASE = "Base";
+
+    /**
+     * Chain type of a delta platform certificate.
+     */
+    public static final String CHAIN_TYPE_DELTA = "Delta";
+
+    /**
+     * Chain type of a rebase platform certificate (Platform Certificate Profile 2.x).
+     */
+    public static final String CHAIN_TYPE_REBASE = "Rebase";
+
+    /**
+     * The attributes a platform credential must be able to decode.
+     */
+    private static final Map<ASN1ObjectIdentifier, Function<Object, ?>> DECODED_ATTRIBUTES = Map.of(
+            TCGObjectIdentifier.tcgAtTbbSecurityAssertions, TBBSecurityAssertions::getInstance,
+            TCGObjectIdentifier.tcgAtPlatformConfigUri, URIReference::getInstance,
+            TCGObjectIdentifier.tcgAtPlatformConfigurationV1, PlatformConfiguration::getInstance,
+            TCGObjectIdentifier.tcgAtPlatformConfigurationV2, PlatformConfigurationV2::getInstance);
+
+    private static final int PLATFORM_CONFIGURATION_VERSION_1 = 1;
+    private static final int PLATFORM_CONFIGURATION_VERSION_2 = 2;
+    private static final int PLATFORM_CONFIGURATION_VERSION_3 = 3;
 
     // number of extra bytes potentially present in a cert header.
     private static final int PC_CERT_HEADER_BYTE_COUNT = 8;
-    private static final String MANUFACTURER_FIELD = "manufacturer";
-    private static final String MODEL_FIELD = "model";
-    private static final String VERSION_FIELD = "version";
-    private static final String PLATFORM_SERIAL_FIELD = "platformSerial";
-    private static final String CHASSIS_SERIAL_NUMBER_FIELD = "chassisSerialNumber";
 
     @Column
     private String credentialType = null;
@@ -145,9 +115,6 @@ public class PlatformCredential extends DeviceAssociatedCertificate {
 
     @Column
     private String platformSerial = null;
-
-    @Column
-    private String chassisSerialNumber;
 
     @Column
     private int majorVersion = 0;
@@ -184,17 +151,43 @@ public class PlatformCredential extends DeviceAssociatedCertificate {
     private boolean isDeltaChain = false;
 
     /**
+     * The kind of certificate: AC (attribute certificate) or PKC (public key certificate).
+     */
+    @Column
+    private String certKind;
+
+    /**
+     * The Platform Certificate Profile family: 1.0, 1.1 or 2.0 (2.x). Null when paccor cannot resolve
+     * it.
+     */
+    @Column
+    private String certSpecVersion;
+
+    /**
+     * BASE, DELTA or REBASE. Null when paccor cannot resolve it.
+     */
+    @Column
+    private String certType;
+
+    /**
+     * Whether the cryptographicAnchors attribute or the Targeting Information extension references EK certificates,
+     * besides the holder.
+     */
+    @Column
+    private boolean referencesEndorsementCredentials = false;
+
+    /**
      * Construct a new PlatformCredential given its binary contents.  ParseFields is
-     * optionally run.  The given certificate should represent either an X509 certificate
-     * or X509 attribute certificate.
+     * optionally run.  The input may be DER or PEM, and PEM input may hold several certificates, such as the platform
+     * certificate bundled with its CA certificate; paccor chooses the platform certificate.
      *
      * @param certificateBytes the contents of a certificate file
      * @param parseFields      boolean True to parse fields
-     * @throws IOException if there is a problem extracting information from the certificate\
+     * @throws IOException if there is a problem extracting information from the certificate
      */
     public PlatformCredential(final byte[] certificateBytes,
                               final boolean parseFields) throws IOException {
-        super(CredentialHelper.isolateAttributeCertificatePem(certificateBytes));
+        super(selectPlatformCertificate(certificateBytes));
         if (parseFields) {
             parseFields();
         }
@@ -256,59 +249,30 @@ public class PlatformCredential extends DeviceAssociatedCertificate {
     }
 
     /**
-     * Verify if the AlgorithmIdentifiers are equal.
+     * Get the policy qualifiers (userNotice and cpsURI) from the certificate policies extension.
      *
-     * @param id1 Algorithm Identifier one
-     * @param id2 Algorithm Identifier two
-     * @return True if are the same, False if not
+     * @param extensions the certificate's extensions, possibly null
+     * @return map with "userNotice" and "cpsURI". Each is empty when absent.
      */
-    public static boolean isAlgIdEqual(final AlgorithmIdentifier id1,
-                                       final AlgorithmIdentifier id2) {
-        if (!id1.getAlgorithm().equals(id2.getAlgorithm())) {
-            return false;
-        }
-        if (id1.getParameters() == null) {
-            return id2.getParameters() == null || id2.getParameters().equals(DERNull.INSTANCE);
-        }
-        if (id2.getParameters() == null) {
-            return id1.getParameters() == null || id1.getParameters().equals(DERNull.INSTANCE);
-        }
-        return id1.getParameters().equals(id2.getParameters());
-    }
-
-    /**
-     * Get the PolicyQualifier from the Certificate Policies Extension.
-     *
-     * @param certificate Attribute Certificate information
-     * @return Policy Qualifier from the Certificate Policies Extension
-     */
-    public static Map<String, String> getPolicyQualifier(
-            final AttributeCertificateInfo certificate) {
-        Preconditions.checkArgument(certificate.getExtensions() != null,
-                "Platform certificate should have extensions.");
-
-        CertificatePolicies certPolicies
-                = CertificatePolicies.fromExtensions(certificate.getExtensions());
+    public static Map<String, String> getPolicyQualifier(final Extensions extensions) {
         Map<String, String> policyQualifiers = new HashMap<>();
         String userNoticeQualifier = "";
         String cpsURI = "";
 
+        CertificatePolicies certPolicies = extensions == null ? null : CertificatePolicies.fromExtensions(extensions);
         if (certPolicies != null) {
             // Must contain at least one Policy
             for (PolicyInformation policy : certPolicies.getPolicyInformation()) {
+                if (policy.getPolicyQualifiers() == null) {
+                    continue;
+                }
                 for (ASN1Encodable pQualifierInfo : policy.getPolicyQualifiers().toArray()) {
                     PolicyQualifierInfo info = PolicyQualifierInfo.getInstance(pQualifierInfo);
                     // Subtract the data based on the OID
-                    switch (info.getPolicyQualifierId().getId()) {
-                        case POLICY_QUALIFIER_CPSURI:
-                            cpsURI = DERIA5String.getInstance(info.getQualifier()).getString();
-                            break;
-                        case POLICY_QUALIFIER_USER_NOTICE:
-                            UserNotice userNotice = UserNotice.getInstance(info.getQualifier());
-                            userNoticeQualifier = userNotice.getExplicitText().getString();
-                            break;
-                        default:
-                            break;
+                    if (PolicyQualifierId.id_qt_cps.equals(info.getPolicyQualifierId())) {
+                        cpsURI = DERIA5String.getInstance(info.getQualifier()).getString();
+                    } else if (PolicyQualifierId.id_qt_unotice.equals(info.getPolicyQualifierId())) {
+                        userNoticeQualifier = UserNotice.getInstance(info.getQualifier()).getExplicitText().getString();
                     }
                 }
             }
@@ -322,177 +286,174 @@ public class PlatformCredential extends DeviceAssociatedCertificate {
     }
 
     /**
+     * Returns the DER encoding of the platform certificate in the input.
+     *
+     * @param certificateBytes DER or PEM input
+     * @return the chosen certificate's DER encoding
+     * @throws IOException if the input holds no certificate, or only a public key certificate that is not a
+     *                     platform certificate
+     */
+    private static byte[] selectPlatformCertificate(final byte[] certificateBytes) throws IOException {
+        if (certificateBytes == null || certificateBytes.length == 0) {
+            throw new IllegalArgumentException("Cannot construct a PlatformCredential from empty input");
+        }
+        PlatformCertificate certificate = Optional.ofNullable(PlatformCertificate.loadSafe(certificateBytes))
+                .orElseThrow(() -> new IOException("No platform certificate found in the input"));
+        if (certificate.isAttributeCertificate()) {
+            return certificate.getAttributeCertificate().getEncoded();
+        }
+        if (!PlatformCertificate.carriesPlatformContent(certificate.getPublicKeyCertificate())) {
+            throw new IOException("The public key certificate is not a platform certificate: it carries no TCG "
+                    + "platform attributes or platform key purpose");
+        }
+        return certificate.getPublicKeyCertificate().getEncoded();
+    }
+
+    /**
+     * The platform certificate, read from the stored encoding.
+     *
+     * @return the platform certificate
+     * @throws IOException if the stored encoding is not a platform certificate
+     */
+    @JsonIgnore
+    public PlatformCertificate getPlatformCertificate() throws IOException {
+        return Optional.ofNullable(PlatformCertificate.loadSafe(getRawBytes()))
+                .orElseThrow(() -> new IOException("Stored platform certificate could not be read"));
+    }
+
+    /**
+     * Whether this is the public key certificate (PKC) form of a Platform Certificate (profile 2.x), rather than an
+     * attribute certificate.
+     *
+     * @return true for a PKC
+     * @throws IOException if the stored certificate cannot be read
+     */
+    @JsonIgnore
+    public boolean isPublicKeyCertificate() throws IOException {
+        return getCertificateType() == CertificateType.X509_CERTIFICATE;
+    }
+
+    /**
+     * Whether this platform certificate references the endorsement credential as its root of trust.
+     *
+     * @param endorsementCredential the endorsement credential
+     * @return true if this certificate is bound to it
+     * @throws IOException if either certificate cannot be read
+     */
+    public boolean isBoundTo(final EndorsementCredential endorsementCredential) throws IOException {
+        X509CertificateHolder endorsementCertificate = new X509CertificateHolder(endorsementCredential.getRawBytes());
+        PlatformCertificate certificate = getPlatformCertificate();
+        return certificate.isAttributeCertificate()
+                && certificate.getAttributeCertificate().getHolder().match(endorsementCertificate)
+                || EndorsementCredentialReferences.references(certificate, endorsementCertificate);
+    }
+
+    /**
+     * Gets the serial numbers of the EK certificates this certificate names by serial number.
+     * Attribute certificate holder first, then those its cryptographic anchors or Targeting Information reference.
+     *
+     * @return the serial numbers
+     * @throws IOException if the stored certificate cannot be read
+     */
+    @JsonIgnore
+    public List<BigInteger> getEndorsementCredentialSerialNumbers() throws IOException {
+        Stream<BigInteger> holder = isPublicKeyCertificate()
+                ? Stream.empty()
+                : Stream.ofNullable(getHolderSerialNumber());
+        return Stream.concat(holder, EndorsementCredentialReferences.serialNumbers(getPlatformCertificate()).stream())
+                .distinct().toList();
+    }
+
+    /**
      * Parses the Platform Certificate fields.
      */
     private void parseFields() throws IOException {
-        AttributeCertificateInfo certificate = getAttributeCertificate().getAcinfo();
-        Map<String, String> policyQualifier = getPolicyQualifier(certificate);
-        credentialType = policyQualifier.get("userNotice");
-
-        // Parse data based on certificate type (1.2 vs 2.0)
-        switch (credentialType) {
-            case CERTIFICATE_TYPE_1_2:
-                parseAttributeCert(certificate);
-                break;
-            case CERTIFICATE_TYPE_2_0:
-                parseAttributeCert2(certificate);
-                break;
-            default:
-                throw new IOException("Invalid Attribute Credential Type: " + credentialType);
+        PlatformCertificate certificate = getPlatformCertificate();
+        credentialType = getPolicyQualifier(certificate.extractExtensions()).get("userNotice");
+        if (!CERTIFICATE_TYPE_2_0.equals(credentialType)) {
+            throw new IOException("Invalid Attribute Credential Type: " + credentialType);
         }
+        this.certKind = certificate.certKind().name();
+        this.certSpecVersion = Optional.ofNullable(certificate.resolvedSpecVersion()).map(Object::toString)
+                .orElse(null);
+        this.certType = Optional.ofNullable(certificate.getCertType()).map(Enum::name).orElse(null);
+        this.referencesEndorsementCredentials = EndorsementCredentialReferences.present(certificate);
 
-        // Get TCG Platform Specification Information
-        for (ASN1Encodable enc : certificate.getAttributes().toArray()) {
-            Attribute attr = Attribute.getInstance(enc);
-            if (attr.getAttrType().toString().equals(TCG_PLATFORM_SPECIFICATION)) {
-                ASN1Sequence tcgPlatformSpecification
-                        = ASN1Sequence.getInstance(attr.getAttrValues().getObjectAt(0));
-                ASN1Sequence tcgSpecificationVersion
-                        = ASN1Sequence.getInstance(tcgPlatformSpecification.getObjectAt(0));
+        // Platform identity, from the subject alternative name
+        TraitCollection platformTraits = TraitCollection.from(SubjectAlternativeNameHelper.extractPlatformTraits(
+                certificate.subjectAlternativeNames(), certificate.resolvedSpecVersion()));
+        this.manufacturer = platformTraits.firstStringWithCategory(
+                TCGObjectIdentifier.tcgTrCatPlatformManufacturer).orElse(null);
+        this.model = platformTraits.firstStringWithCategory(TCGObjectIdentifier.tcgTrCatPlatformModel).orElse(null);
+        this.version = platformTraits.firstStringWithCategory(
+                TCGObjectIdentifier.tcgTrCatPlatformVersion).orElse(null);
+        this.platformSerial = platformTraits.firstStringWithCategory(
+                TCGObjectIdentifier.tcgTrCatPlatformSerial).orElse(null);
 
-                this.majorVersion = Integer.parseInt(
-                        tcgSpecificationVersion.getObjectAt(0).toString());
-                this.minorVersion = Integer.parseInt(
-                        tcgSpecificationVersion.getObjectAt(1).toString());
-                this.revisionLevel = Integer.parseInt(
-                        tcgSpecificationVersion.getObjectAt(2).toString());
+        // TCG Platform Specification
+        Optional.ofNullable(certificate.platformSpecification()).ifPresent(this::setPlatformSpecification);
 
-                this.platformClass = tcgPlatformSpecification.getObjectAt(1).toString();
-            } else if (attr.getAttrType().toString().equals(PLATFORM_CREDENTIAL_TYPE)) {
-                ASN1Sequence tcgPlatformType = ASN1Sequence.getInstance(
-                        attr.getAttrValues().getObjectAt(0));
-                ASN1ObjectIdentifier platformOid = ASN1ObjectIdentifier.getInstance(
-                        tcgPlatformType.getObjectAt(0));
+        // TCG Credential Specification
+        Optional.ofNullable(certificate.declaredSpecification()).ifPresent(this::setCredentialSpecification);
 
-                if (platformOid.getId().equals(PLATFORM_BASE_CERT)) {
-                    this.platformBase = true;
-                    this.platformChainType = "Base";
-                    this.isDeltaChain = true;
-                } else if (platformOid.getId().equals(PLATFORM_DELTA_CERT)) {
-                    this.platformBase = false;
-                    this.platformChainType = "Delta";
-                    this.isDeltaChain = true;
-                }
+        // Base, delta or rebase
+        Optional.ofNullable(certificate.getCertType()).ifPresent(this::setChainType);
+
+        for (Map.Entry<ASN1ObjectIdentifier, Function<Object, ?>> attribute : DECODED_ATTRIBUTES.entrySet()) {
+            Optional<String> failure = certificate.attributeDecodeFailure(attribute.getKey(), attribute.getValue());
+            if (failure.isPresent()) {
+                throw new IOException("The " + OidNames.describe(attribute.getKey())
+                        + " attribute could not be read: " + failure.get());
+            }
+        }
+    }
+
+    private void setPlatformSpecification(final TCGPlatformSpecification specification) {
+        TCGSpecificationVersion specVersion = specification.getVersion();
+        this.majorVersion = specVersion.getMajorVersion().intValueExact();
+        this.minorVersion = specVersion.getMinorVersion().intValueExact();
+        this.revisionLevel = specVersion.getRevision().intValueExact();
+        this.platformClass = specification.getPlatformClass().toString();
+    }
+
+    private void setCredentialSpecification(final TCGSpecificationVersion specification) {
+        this.tcgCredentialMajorVersion = specification.getMajorVersion().intValueExact();
+        this.tcgCredentialMinorVersion = specification.getMinorVersion().intValueExact();
+        this.tcgCredentialRevisionLevel = specification.getRevision().intValueExact();
+    }
+
+    private void setChainType(final CertType certType) {
+        this.isDeltaChain = true;
+        switch (certType) {
+            case DELTA -> {
+                this.platformBase = false;
+                this.platformChainType = CHAIN_TYPE_DELTA;
+            }
+            case REBASE -> {
+                // A rebase states the whole platform configuration again and starts a new chain, as a base does.
+                this.platformBase = true;
+                this.platformChainType = CHAIN_TYPE_REBASE;
+            }
+            default -> {
+                this.platformBase = true;
+                this.platformChainType = CHAIN_TYPE_BASE;
             }
         }
     }
 
     /**
-     * Parses a 1.2 Platform Certificate (Attribute Certificate).
+     * Retrieves the x509 encoding version.
      *
-     * @param certificate Attribute Certificate
-     */
-    private void parseAttributeCert(final AttributeCertificateInfo certificate) {
-        Extension subjectAlternativeNameExtension
-                = certificate.getExtensions().getExtension(Extension.subjectAlternativeName);
-        // It contains a Subject Alternative Name Extension
-        if (subjectAlternativeNameExtension != null) {
-            GeneralNames gnames = GeneralNames.getInstance(
-                    subjectAlternativeNameExtension.getParsedValue());
-            for (GeneralName gname : gnames.getNames()) {
-                // Check if it's a directoryName [4] Name type
-                if (gname.getTagNo() == GeneralName.directoryName) {
-                    X500Name name = X500Name.getInstance(gname.getName());
-                    for (RDN rdn : name.getRDNs()) {
-                        for (AttributeTypeAndValue attTV : rdn.getTypesAndValues()) {
-                            switch (attTV.getType().toString()) {
-                                case PLATFORM_MANUFACTURER:
-                                    this.manufacturer = attTV.getValue().toString();
-                                    break;
-                                case PLATFORM_MODEL:
-                                    this.model = attTV.getValue().toString();
-                                    break;
-                                case PLATFORM_VERSION:
-                                    this.version = attTV.getValue().toString();
-                                    break;
-                                case PLATFORM_SERIAL:
-                                    this.platformSerial = attTV.getValue().toString();
-                                    break;
-                                case PLATFORM_BASEBOARD_CHASSIS_COMBINED:
-                                    String[] combinedValues = attTV.getValue()
-                                            .toString()
-                                            .split(",");
-                                    if (combinedValues.length != 2) {
-                                        log.warn("Unable to parse combined "
-                                                + "baseboard/chassis SN field");
-                                    } else {
-                                        this.chassisSerialNumber = combinedValues[0];
-                                        this.platformSerial = combinedValues[1];
-                                    }
-                                    break;
-                                default:
-                                    break;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Parses a 2.0 Platform Certificate (Attribute Certificate).
-     *
-     * @param certificate Attribute Certificate
-     */
-    private void parseAttributeCert2(final AttributeCertificateInfo certificate)
-            throws IOException {
-        Extension subjectAlternativeNameExtension
-                = certificate.getExtensions().getExtension(Extension.subjectAlternativeName);
-
-        // It contains a Subject Alternative Name Extension
-        if (subjectAlternativeNameExtension != null) {
-            GeneralNames gnames = GeneralNames.getInstance(
-                    subjectAlternativeNameExtension.getParsedValue());
-            for (GeneralName gname : gnames.getNames()) {
-                // Check if it's a directoryName [4] Name type
-                if (gname.getTagNo() == GeneralName.directoryName) {
-                    X500Name name = X500Name.getInstance(gname.getName());
-                    RDN[] rdns = name.getRDNs();
-                    for (RDN rdn : rdns) {
-                        AttributeTypeAndValue[] attributeTypeAndValues = rdn.getTypesAndValues();
-                        for (AttributeTypeAndValue attTV : attributeTypeAndValues) {
-                            switch (attTV.getType().toString()) {
-                                case PLATFORM_MANUFACTURER_2_0:
-                                    this.manufacturer = attTV.getValue().toString();
-                                    break;
-                                case PLATFORM_MODEL_2_0:
-                                    this.model = attTV.getValue().toString();
-                                    break;
-                                case PLATFORM_VERSION_2_0:
-                                    this.version = attTV.getValue().toString();
-                                    break;
-                                case PLATFORM_SERIAL_2_0:
-                                    this.platformSerial = attTV.getValue().toString();
-                                    break;
-                                default:
-                                    break;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        // Get all the attributes map to check for validity
-        try {
-            getAllAttributes();
-        } catch (IllegalArgumentException ex) {
-            throw new IOException(ex.getMessage());
-        }
-    }
-
-    /**
-     * Retrieves the x509 Platform Certificate version.
-     *
-     * @return a big integer representing the certificate version.
+     * @return the encoded certificate version.
      */
     @Override
     public int getX509CredentialVersion() {
         try {
-            return getAttributeCertificate()
-                    .getAcinfo()
-                    .getVersion()
-                    .getValue().intValue();
+            PlatformCertificate certificate = getPlatformCertificate();
+            return certificate.isAttributeCertificate()
+                    ? certificate.getAttributeCertificate().toASN1Structure().getAcinfo().getVersion()
+                    .getValue().intValue()
+                    : certificate.getPublicKeyCertificate().toASN1Structure().getVersion().getValue().intValue();
         } catch (IOException ex) {
             log.warn("X509 Credential Version not found.");
             log.error("Unable to parse platform credential", ex);
@@ -507,8 +468,7 @@ public class PlatformCredential extends DeviceAssociatedCertificate {
      * @throws IOException when reading the certificate.
      */
     public String getCPSuri() throws IOException {
-        Map<String, String> policyQualifier
-                = getPolicyQualifier(getAttributeCertificate().getAcinfo());
+        Map<String, String> policyQualifier = getPolicyQualifier(getPlatformCertificate().extractExtensions());
         if (policyQualifier.get("cpsURI") != null && !policyQualifier.get("cpsURI").isEmpty()) {
             return policyQualifier.get("cpsURI");
         }
@@ -517,203 +477,36 @@ public class PlatformCredential extends DeviceAssociatedCertificate {
     }
 
     /**
-     * Retrieves the Platform Configuration Attribute from the Platform Certificate.
+     * The certificate's platform components as canonical traits (paccor's PlatformConfigurationV3 form), whatever
+     * platform configuration version the certificate uses.
      *
-     * @return a map with all the attributes
-     * @throws IllegalArgumentException when there is a parsing error
-     * @throws IOException              when reading the certificate.
+     * @return the components, in certificate order
+     * @throws IOException if the stored certificate cannot be read
      */
-    public Map<String, Object> getAllAttributes()
-            throws IllegalArgumentException, IOException {
-        Map<String, Object> attributes = new HashMap<>();
-        ASN1Sequence attributeSequence;
-
-        ASN1Encodable[] asn1EncodableArray = getAttributeCertificate().getAcinfo().getAttributes().toArray();
-
-        // Check all attributes for Platform Configuration
-        for (ASN1Encodable enc : asn1EncodableArray) {
-            Attribute attr = Attribute.getInstance(enc);
-            attributeSequence
-                    = ASN1Sequence.getInstance(attr.getAttrValues().getObjectAt(0));
-            // Parse sequence based on the attribute OID
-            switch (attr.getAttrType().getId()) {
-                case TBB_SECURITY_ASSERTION:
-                    attributes.put("tbbSecurityAssertion",
-                            new TBBSecurityAssertion(attributeSequence));
-                    break;
-                case PLATFORM_CONFIGURATION_URI:
-                    attributes.put("platformConfigurationURI",
-                            new URIReference(attributeSequence));
-                    break;
-                case PLATFORM_CONFIGURATION:
-                    attributes.put("platformConfiguration",
-                            new PlatformConfigurationV1(attributeSequence));
-                    break;
-                case PLATFORM_CONFIGURATION_V2:
-                    attributes.put("platformConfiguration",
-                            new PlatformConfigurationV2(attributeSequence));
-                    break;
-                case TCG_PLATFORM_SPECIFICATION:
-                case PLATFORM_CREDENTIAL_TYPE:
-                    // handled in parseFields
-                    break;
-                case TCG_CREDENTIAL_SPECIFICATION:
-                    getTCGCredentialSpecification(attributeSequence);
-                    break;
-                default:
-                    // No class defined for this attribute
-                    log.warn("No class defined for attribute with OID: {}", attr.getAttrType().getId());
-                    break;
-            }
-        }
-        return attributes;
+    @JsonIgnore
+    public List<TraitMap> getPlatformComponents() throws IOException {
+        PlatformConfigurationV3 configuration = getPlatformCertificate().canonicalizedPlatformConfigurationV3();
+        return configuration == null ? List.of()
+                : PlatformConfigurationNormalizer.componentsForValidation(configuration);
     }
 
     /**
-     * Get the specified attribute from the Platform Certificate.
+     * The platform configuration version the certificate uses: 1 (platformConfiguration), 2 (platformConfiguration-v2)
+     * or 3 (platformConfiguration-v3).
      *
-     * @param attributeName to retrieve from the map.
-     * @return an Object with the attribute.
-     * @throws IllegalArgumentException when there is a parsing error
-     * @throws IOException              when reading the certificate.
+     * @return the version; 0 if the certificate has no platform configuration
+     * @throws IOException if the stored certificate cannot be read
      */
-    public Object getAttribute(final String attributeName)
-            throws IllegalArgumentException, IOException {
-        return getAllAttributes().get(attributeName);
-    }
-
-    /**
-     * Get the Platform Configuration Attribute from the Platform Certificate.
-     *
-     * @return a map with the Platform Configuration information.
-     * @throws IllegalArgumentException when there is a parsing error
-     * @throws IOException              when reading the certificate.
-     */
-    public PlatformConfigurationV1 getPlatformConfigurationV1()
-            throws IllegalArgumentException, IOException {
-
-        if (getAttribute("platformConfiguration") != null
-                && getAttribute("platformConfiguration") instanceof PlatformConfigurationV1) {
-            return (PlatformConfigurationV1) getAttribute("platformConfiguration");
+    @JsonIgnore
+    public int getPlatformConfigurationVersion() throws IOException {
+        PlatformCertificate certificate = getPlatformCertificate();
+        if (certificate.hasAttribute(TCGObjectIdentifier.tcgAtPlatformConfigurationV3)) {
+            return PLATFORM_CONFIGURATION_VERSION_3;
         }
-
-        return null;
-    }
-
-    /**
-     * Get the Version 2 Platform Configuration Attribute from the Platform Certificate.
-     *
-     * @return a map with the Version 2 Platform Configuration information.
-     * @throws IllegalArgumentException when there is a parsing error
-     * @throws IOException              when reading the certificate.
-     */
-    public PlatformConfigurationV2 getPlatformConfigurationV2()
-            throws IllegalArgumentException, IOException {
-
-        if (getAttribute("platformConfiguration") != null
-                && getAttribute("platformConfiguration") instanceof PlatformConfigurationV2) {
-            return (PlatformConfigurationV2) getAttribute("platformConfiguration");
+        if (certificate.hasAttribute(TCGObjectIdentifier.tcgAtPlatformConfigurationV2)) {
+            return PLATFORM_CONFIGURATION_VERSION_2;
         }
-
-        return null;
-    }
-
-    /**
-     * Get the Platform Configuration URI Attribute from the Platform Certificate.
-     *
-     * @return an URIReference object to the Platform Configuration URI.
-     * @throws IllegalArgumentException when there is a parsing error
-     * @throws IOException              when reading the certificate.
-     */
-    public URIReference getPlatformConfigurationURI()
-            throws IllegalArgumentException, IOException {
-        if (getAttribute("platformConfigurationURI") != null
-                && getAttribute("platformConfigurationURI") instanceof URIReference) {
-            return (URIReference) getAttribute("platformConfigurationURI");
-        }
-        return null;
-    }
-
-    /**
-     * Get the TBB Security Assertion from the Platform Certificate.
-     *
-     * @return a TBBSecurityAssertion object.
-     * @throws IllegalArgumentException when there is a parsing error
-     * @throws IOException              when reading the certificate.
-     */
-    public TBBSecurityAssertion getTBBSecurityAssertion()
-            throws IllegalArgumentException, IOException {
-        if (getAttribute("tbbSecurityAssertion") != null
-                && getAttribute("tbbSecurityAssertion") instanceof TBBSecurityAssertion) {
-            return (TBBSecurityAssertion) getAttribute("tbbSecurityAssertion");
-        }
-        return null;
-    }
-
-    /**
-     * This method sets the TCG Credential fields from a certificate, if provided.
-     *
-     * @param attributeSequence The sequence associated with 2.23.133.2.23
-     */
-    private void getTCGCredentialSpecification(final ASN1Sequence attributeSequence) {
-        try {
-            this.tcgCredentialMajorVersion = Integer.parseInt(
-                    attributeSequence.getObjectAt(0).toString());
-            this.tcgCredentialMinorVersion = Integer.parseInt(
-                    attributeSequence.getObjectAt(1).toString());
-            this.tcgCredentialRevisionLevel = Integer.parseInt(
-                    attributeSequence.getObjectAt(2).toString());
-        } catch (NumberFormatException nfEx) {
-            // ill-formed ASN1
-            String fieldContents = attributeSequence.toString();
-
-            if (fieldContents != null && fieldContents.contains(",")) {
-                fieldContents = fieldContents.replaceAll("[^a-zA-Z0-9,]", "");
-                String[] fields = fieldContents.split(",");
-
-                if (fields.length == TCG_SPECIFICATION_LENGTH) {
-                    this.tcgCredentialMajorVersion = Integer.parseInt(fields[0]);
-                    this.tcgCredentialMinorVersion = Integer.parseInt(fields[1]);
-                    this.tcgCredentialRevisionLevel = Integer.parseInt(fields[2]);
-                }
-            }
-        }
-    }
-
-    /**
-     * Retrieves the list of component identifiers if there are any.
-     *
-     * @return the list of component identifiers if there are any
-     */
-    public List<ComponentIdentifier> getComponentIdentifiers() {
-        try {
-            PlatformConfigurationV1 platformConfig = getPlatformConfigurationV1();
-            if (platformConfig != null) {
-                return platformConfig.getComponentIdentifiers();
-            }
-        } catch (IOException e) {
-            log.error("Unable to parse Platform Configuration from Platform Credential or find"
-                    + "component identifiers");
-        }
-        return Collections.emptyList();
-    }
-
-    /**
-     * Retrieves the list of version 2 component identifiers if there are any.
-     *
-     * @return the list of version 2 component identifiers if there are any
-     */
-    public List<ComponentIdentifierV2> getComponentIdentifiersV2() {
-        try {
-            PlatformConfigurationV2 platformConfigV2 = getPlatformConfigurationV2();
-
-            if (platformConfigV2 != null) {
-                return platformConfigV2.getComponentIdentifiers();
-            }
-        } catch (IOException e) {
-            log.error("Unable to parse Platform Configuration Version 2 from Platform Credential or find"
-                    + "version 2 component identifiers");
-        }
-        return Collections.emptyList();
+        return certificate.hasAttribute(TCGObjectIdentifier.tcgAtPlatformConfigurationV1)
+                ? PLATFORM_CONFIGURATION_VERSION_1 : 0;
     }
 }

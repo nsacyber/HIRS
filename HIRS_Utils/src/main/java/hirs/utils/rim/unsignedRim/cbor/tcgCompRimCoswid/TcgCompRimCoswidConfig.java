@@ -1,6 +1,7 @@
 package hirs.utils.rim.unsignedRim.cbor.tcgCompRimCoswid;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import hirs.utils.rim.unsignedRim.cbor.ietfCoswid.CoswidConfig;
 import hirs.utils.rim.unsignedRim.cbor.ietfCoswid.CoswidItems;
 import lombok.Getter;
@@ -51,7 +52,7 @@ public class TcgCompRimCoswidConfig extends CoswidConfig {
         try {
             String errMsg = "";
             // Create an ObjectMapper instance
-            ObjectMapper mapper = new ObjectMapper();
+            ObjectMapper mapper = JsonMapper.builder().build();
             // Read the JSON file
             File jsonFile = new File(filename);
             byte[] data = Files.readAllBytes(jsonFile.toPath());
@@ -72,42 +73,42 @@ public class TcgCompRimCoswidConfig extends CoswidConfig {
 
             // Set TCG Component RIM specific variables
             bindingSpec = rootNode.path(CoswidItems.SOFTWARE_META_STR)
-                    .path(TcgCompRimCoswid.CRIM_BINDING_SPEC_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_BINDING_SPEC_STR).asString("");
             // (bindingSpecVersion not in the RIM Component spec)
             bindingSpecVersion = rootNode.path(CoswidItems.SOFTWARE_META_STR)
-                    .path(TcgCompRimCoswid.CRIM_BINDING_SPEC_VERSION_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_BINDING_SPEC_VERSION_STR).asString("");
             payloadType = rootNode.path(CoswidItems.SOFTWARE_META_STR)
-                    .path(TcgCompRimCoswid.CRIM_PAYLOAD_TYPE_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_PAYLOAD_TYPE_STR).asString("");
             persistentId = rootNode.path(CoswidItems.SOFTWARE_META_STR)
-                    .path(CoswidItems.PERSISTENT_ID_STR).asText();
+                    .path(CoswidItems.PERSISTENT_ID_STR).asString("");
             componentManufacturerStr = rootNode.path(CoswidItems.SOFTWARE_META_STR)
-                    .path(TcgCompRimCoswid.CRIM_COMPONENT_MANUFACTURER_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_COMPONENT_MANUFACTURER_STR).asString("");
             componentManufacturerID = rootNode.path(CoswidItems.SOFTWARE_META_STR)
-                    .path(TcgCompRimCoswid.CRIM_COMPONENT_MANUFACTURER_ID_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_COMPONENT_MANUFACTURER_ID_STR).asString("");
             // Payload attributes
             supportRimType = rootNode.path(CoswidItems.PAYLOAD_STR)
-                    .path(TcgCompRimCoswid.CRIM_SUPPORT_RIM_TYPE_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_SUPPORT_RIM_TYPE_STR).asString("");
             supportRimFormat = rootNode.path(CoswidItems.PAYLOAD_STR)
-                    .path(TcgCompRimCoswid.CRIM_SUPPORT_RIM_FORMAT_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_SUPPORT_RIM_FORMAT_STR).asString("");
             supportRimUriGlobal = rootNode.path(CoswidItems.PAYLOAD_STR)
-                    .path(TcgCompRimCoswid.CRIM_SUPPORT_RIM_URI_GLOBAL_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_SUPPORT_RIM_URI_GLOBAL_STR).asString("");
             // SPDM attributes
             spdmMeasurementBlock = rootNode.path(CoswidItems.PAYLOAD_STR)
-                    .path(TcgCompRimCoswid.CRIM_SPDM_MEASUREMENT_BLOCK_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_SPDM_MEASUREMENT_BLOCK_STR).asString("");
             spdmVersion = rootNode.path(CoswidItems.PAYLOAD_STR)
-                    .path(TcgCompRimCoswid.CRIM_SPDM_VERSION_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_SPDM_VERSION_STR).asString("");
             spdmMeasurementHash = rootNode.path(CoswidItems.PAYLOAD_STR)
-                    .path(TcgCompRimCoswid.CRIM_SPDM_MEASUREMENT_HASH_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_SPDM_MEASUREMENT_HASH_STR).asString("");
             spdmMeasurementBlockIndex = rootNode.path(CoswidItems.PAYLOAD_STR)
-                    .path(TcgCompRimCoswid.CRIM_SPDM_MEASUREMENT_BLOCK_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_SPDM_MEASUREMENT_BLOCK_STR).asString("");
             spdmMeasurementSpec = rootNode.path(CoswidItems.PAYLOAD_STR)
-                    .path(TcgCompRimCoswid.CRIM_SPDM_MEASUREMENT_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_SPDM_MEASUREMENT_STR).asString("");
             spdmMeasurementValueType = rootNode.path(CoswidItems.PAYLOAD_STR)
-                    .path(TcgCompRimCoswid.CRIM_SPDM_MEASUREMENT_VALUE_TYPE_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_SPDM_MEASUREMENT_VALUE_TYPE_STR).asString("");
             spdmMeasurementHash = rootNode.path(CoswidItems.PAYLOAD_STR)
-                    .path(TcgCompRimCoswid.CRIM_SPDM_MEASUREMENT_HASH_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_SPDM_MEASUREMENT_HASH_STR).asString("");
             spdmMeasurementRawData = rootNode.path(CoswidItems.PAYLOAD_STR)
-                    .path(TcgCompRimCoswid.CRIM_SPDM_MEASUREMENT_RAW_DATA_STR).asText();
+                    .path(TcgCompRimCoswid.CRIM_SPDM_MEASUREMENT_RAW_DATA_STR).asString("");
         } catch (Exception e) {
             throw new RuntimeException("Error processing TCG Component RIM configuration file "
                     + filename + ": " + e.getMessage(), e);

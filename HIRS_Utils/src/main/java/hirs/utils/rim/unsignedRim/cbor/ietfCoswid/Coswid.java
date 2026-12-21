@@ -1,6 +1,6 @@
 package hirs.utils.rim.unsignedRim.cbor.ietfCoswid;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import hirs.utils.rim.unsignedRim.GenericRim;
 import hirs.utils.rim.unsignedRim.common.measurement.Measurement;
 import hirs.utils.rim.unsignedRim.common.measurement.MeasurementType;

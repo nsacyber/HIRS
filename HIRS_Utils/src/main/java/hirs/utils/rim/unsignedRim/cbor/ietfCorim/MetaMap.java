@@ -1,15 +1,15 @@
 package hirs.utils.rim.unsignedRim.cbor.ietfCorim;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.cbor.CBORFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.dataformat.cbor.CBORMapper;
 import hirs.utils.signature.cose.Cbor.CborBstr;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 
 import java.io.ByteArrayInputStream;
-import java.io.IOException;
 import java.text.Format;
 import java.text.SimpleDateFormat;
 import java.time.ZonedDateTime;
@@ -35,16 +35,16 @@ public class MetaMap {
      * @param mapData a CBOR-encoded byte array representing a {@code corim-meta-map}
      */
     public MetaMap(final byte[] mapData) {
-        ObjectMapper mapper = new ObjectMapper(new CBORFactory());
+        ObjectMapper mapper = CBORMapper.builder().build();
         Format format = new SimpleDateFormat("MM/dd/yyyy HH:mm:ss");
         ZonedDateTime dateTime = null;
         try {
             byte[] map = CborBstr.removeByteStringIfPresent(mapData);
             Map<String, Object> parsedData = mapper.readValue(new ByteArrayInputStream(map), Map.class);
             rootNode = mapper.readTree(map);
-            signerName = rootNode.path("0").get("0").textValue(); // Signer Name
+            signerName = rootNode.path("0").get("0").stringValue(null); // Signer Name
             if (rootNode.path("0").get("1") != null) {
-                signerUri = rootNode.path("0").get("1").textValue(); // Signer URI
+                signerUri = rootNode.path("0").get("1").stringValue(null); // Signer URI
             }
             if (rootNode.path("1").get("0") != null) {  // not before
                 notBefore = rootNode.path("1").get("0").longValue();
@@ -57,7 +57,7 @@ public class MetaMap {
                 notAfterStr = format.format(date);
             }
 
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
 
