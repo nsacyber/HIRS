@@ -17,6 +17,11 @@ def packageOutputDir = layout.buildDirectory.dir('distributions').get().asFile
 def linuxPackageFileName = "HIRS_Provisioner.NET.${packageVersion}.linux-x64"
 def isWindowsHost = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')
 def tssProject = file('TSS.MSR/TSS.NET/TSS.Net/TSS.Net.csproj')
+def defaultPluginTrustKeyDir = file('trust')
+def pluginTrustKeyDir = project.hasProperty('pluginTrustKeyDir')
+        ? project.property('pluginTrustKeyDir')
+        : (defaultPluginTrustKeyDir.isDirectory() ? defaultPluginTrustKeyDir : null)
+def pluginTrustKeyArgs = pluginTrustKeyDir ? ["-p:PluginTrustKeyDir=${file(pluginTrustKeyDir).absolutePath}".toString()] : []
 
 // The provisioner builds TSS.MSR from the git submodule until an updated nuget package is available
 tasks.withType(Exec).configureEach {
@@ -33,7 +38,12 @@ tasks.register('publishLinux', Exec) {
             '--configuration', 'Release',
             '--runtime', 'linux-x64',
             '--self-contained', 'true',
-            "-p:PublishDir=${linuxPublishDir.absolutePath}${File.separator}"
+            "-p:PublishDir=${linuxPublishDir.absolutePath}${File.separator}",
+            *pluginTrustKeyArgs
+
+    doFirst {
+        delete linuxPublishDir
+    }
 }
 
 def windowsZipFileName = "HIRS_Provisioner.NET.${packageVersion}.win-x64.zip"
@@ -44,14 +54,19 @@ tasks.register('publishWindows', Exec) {
             '--configuration', 'Release',
             '--runtime', 'win-x64',
             '--self-contained', 'true',
-            "-p:PublishDir=${windowsPublishDir.absolutePath}${File.separator}"
+            "-p:PublishDir=${windowsPublishDir.absolutePath}${File.separator}",
+            *pluginTrustKeyArgs
+
+    doFirst {
+        delete windowsPublishDir
+    }
 }
 
 tasks.register('stageWindowsPackage', Sync) {
     dependsOn tasks.named('publishWindows')
 
     from(windowsPublishDir) {
-        exclude '**/*.pdb'
+        exclude '*.pdb'
         exclude 'tpm_aca_provision.exe'
         rename { fileName -> fileName == 'HIRS_Provisioner.NET.exe' ? 'tpm_aca_provision.exe' : fileName }
     }
@@ -71,7 +86,7 @@ tasks.register('buildWindowsZip', Zip) {
 tasks.register('stageLinuxPackage', Sync) {
     dependsOn tasks.named('publishLinux')
     from(linuxPublishDir) {
-        exclude '**/*.pdb'
+        exclude '*.pdb'
         rename { fileName -> fileName == 'HIRS_Provisioner.NET' ? 'tpm_aca_provision' : fileName }
     }
     into linuxPackageRoot
@@ -143,7 +158,8 @@ if (isWindowsHost) {
                 '/p:RuntimeIdentifier=win-x64',
                 '/p:Configuration=Release',
                 "/p:PublishDir=${windowsPublishDir.absolutePath}${File.separator}",
-                "/p:SetupFilePath=${msiPath.absolutePath}"
+                "/p:SetupFilePath=${msiPath.absolutePath}",
+                *pluginTrustKeyArgs
         mustRunAfter tasks.named('buildDeb')
     }
 } else {
