@@ -40,6 +40,7 @@ namespace hirs {
         byte[] ActivateCredential(uint akHandleInt, uint ekHandleInt, byte[] credentialBlob, byte[] encryptedSecret);
         byte[] GetEventLog();
         byte[] Sign(uint keyHandleInt, byte[] digest, TpmAlgId hashAlg);
+        (byte[] Attest, byte[] Signature) Certify(uint objectHandleInt, uint signHandleInt, byte[] qualifyingData);
         bool SupportsAlgorithm(TpmAlgId algId);
         bool SupportsTemplate(TpmPublic template);
 

@@ -14,8 +14,8 @@ import java.io.IOException;
 import java.util.Date;
 
 /**
- * This class is for saving the Identity Claim and the Nonce between the two passes of the
- * TPM 2.0 Provisioner.
+ * This class is for saving the Identity Claim, the Nonce and the LDevID certification nonce between the two passes of
+ * the TPM 2.0 Provisioner.
  */
 @Entity
 @NoArgsConstructor
@@ -37,13 +37,17 @@ public class TPM2ProvisionerState {
     @Column(nullable = false, length = MAX_BLOB_SIZE)
     private byte[] identityClaim;
 
+    @Column
+    private byte[] certifyNonce;
+
     /**
      * Constructor.
      *
      * @param nonce         the nonce
      * @param identityClaim the identity claim
+     * @param certifyNonce  the qualifyingData used to certify the LDevID. Can be null.
      */
-    public TPM2ProvisionerState(final byte[] nonce, final byte[] identityClaim) {
+    public TPM2ProvisionerState(final byte[] nonce, final byte[] identityClaim, final byte[] certifyNonce) {
         if (nonce == null) {
             throw new IllegalArgumentException("Nonce should not be null");
         }
@@ -60,6 +64,7 @@ public class TPM2ProvisionerState {
 
         this.nonce = Arrays.clone(nonce);
         this.identityClaim = Arrays.clone(identityClaim);
+        this.certifyNonce = Arrays.clone(certifyNonce);
 
         try (DataInputStream dis = new DataInputStream(new ByteArrayInputStream(nonce))) {
             firstPartOfNonce = dis.readLong();
@@ -85,5 +90,14 @@ public class TPM2ProvisionerState {
      */
     public byte[] getIdentityClaim() {
         return Arrays.clone(identityClaim);
+    }
+
+    /**
+     * Get the LDevID certification nonce.
+     *
+     * @return the qualifyingData of the LDevID certification. Can be null.
+     */
+    public byte[] getCertifyNonce() {
+        return Arrays.clone(certifyNonce);
     }
 }

@@ -16,6 +16,7 @@ import hirs.attestationca.persist.entity.userdefined.report.DeviceInfoReport;
 import hirs.attestationca.persist.enums.AppraisalStatus;
 import hirs.attestationca.persist.exceptions.CertificateProcessingException;
 import hirs.attestationca.persist.provision.helper.IssuedCertificateAttributeHelper;
+import hirs.attestationca.persist.provision.helper.LdevidCertification;
 import hirs.attestationca.persist.provision.helper.ParsedTpmPublic;
 import hirs.attestationca.persist.provision.helper.ProvisionUtils;
 import hirs.attestationca.persist.provision.helper.TpmPublicHelper;
@@ -24,12 +25,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ArrayUtils;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.BasicConstraints;
+import org.bouncycastle.asn1.x509.ExtendedKeyUsage;
 import org.bouncycastle.asn1.x509.Extension;
+import org.bouncycastle.asn1.x509.KeyPurposeId;
 import org.bouncycastle.asn1.x509.KeyUsage;
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.X509v3CertificateBuilder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
+import org.bouncycastle.cert.jcajce.JcaX509ExtensionUtils;
 import org.bouncycastle.jcajce.interfaces.MLDSAPrivateKey;
 import org.bouncycastle.operator.ContentSigner;
 import org.bouncycastle.operator.OperatorCreationException;
@@ -44,6 +48,7 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
+import java.security.NoSuchAlgorithmException;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.SecureRandom;
@@ -56,6 +61,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Service class responsible for processing the Provisioner's Certificate Request.
@@ -72,6 +78,7 @@ public class CertificateRequestProcessorService {
     private final int certificateValidityInDays;
     private final PrivateKey privateKey;
     private static final int CERT_SERIAL_SIZE = 159;
+    private static final int MIN_CERT_SERIAL_BITS = 64;
 
     /**
      * Constructor.
@@ -184,6 +191,13 @@ public class CertificateRequestProcessorService {
                     log.error("Could not parse LDevID pub: {}", e.getMessage());
                     throw new IllegalStateException(e.getMessage());
                 }
+                // An LDevID certificate asserts the key's TPM residency, so it is issued only with the proof
+                Optional<String> notResident = LdevidCertification.verify(identityClaim, certificateRequest,
+                        tpm2ProvisionerState.getCertifyNonce(), akPub, ldevidPub);
+                if (notResident.isPresent()) {
+                    log.warn("No LDevID certificate is issued: {}", notResident.get());
+                    ldevidPub = null;
+                }
             }
 
             // Get Endorsement Credential if it exists or was uploaded
@@ -202,13 +216,13 @@ public class CertificateRequestProcessorService {
 
             if (validationResult == AppraisalStatus.Status.PASS) {
                 // Create signed, attestation certificate
-                X509Certificate attestationCertificate = generateCredential(akPub.publicKey(),
-                        endorsementCredential, platformCredentials, device.getName(), acaCertificate);
+                X509Certificate attestationCertificate = generateCredential(akPub.publicKey(), true,
+                        endorsementCredential, ekPub.publicKey(), platformCredentials, acaCertificate);
 
                 if (ldevidPub != null) {
                     // Create signed LDevID certificate
-                    X509Certificate ldevidCertificate = generateCredential(ldevidPub.publicKey(),
-                            endorsementCredential, platformCredentials, device.getName(), acaCertificate);
+                    X509Certificate ldevidCertificate = generateCredential(ldevidPub.publicKey(), false,
+                            endorsementCredential, ekPub.publicKey(), platformCredentials, acaCertificate);
                     byte[] derEncodedAttestationCertificate = ProvisionUtils.getDerEncodedCertificate(
                             attestationCertificate);
                     byte[] derEncodedLdevidCertificate = ProvisionUtils.getDerEncodedCertificate(
@@ -474,16 +488,18 @@ public class CertificateRequestProcessorService {
      * Generates a credential using the specified public key.
      *
      * @param publicKey             non-null public key
-     * @param endorsementCredential the endorsement credential
+     * @param attestationKey        true for the attestation key (a LAK certificate), false for the LDevID key
+     * @param endorsementCredential the endorsement credential, possibly null
+     * @param ekPublicKey           the TPM's endorsement public key
      * @param platformCredentials   the list of platform credentials
-     * @param deviceName            The host name used in the subject alternative name
      * @param acaCertificate        object used to create credential
      * @return identity credential
      */
     private X509Certificate generateCredential(final PublicKey publicKey,
+                                               final boolean attestationKey,
                                                final EndorsementCredential endorsementCredential,
+                                               final PublicKey ekPublicKey,
                                                final List<PlatformCredential> platformCredentials,
-                                               final String deviceName,
                                                final X509Certificate acaCertificate) {
         try {
             // have the certificate expire in the configured number of days
@@ -493,39 +509,38 @@ public class CertificateRequestProcessorService {
             X500Name issuer = new X509CertificateHolder(acaCertificate.getEncoded()).getSubject();
             Date notBefore = new Date();
             Date notAfter = expiry.getTime();
+            // A unique, non-negative serial number of 64 to 160 bits (section 8.1)
             BigInteger serialNumber;
             do {
                 serialNumber = new BigInteger(CERT_SERIAL_SIZE, new SecureRandom());
-            } while (serialNumber.signum() == 0);
+            } while (serialNumber.bitLength() < MIN_CERT_SERIAL_BITS);
             SubjectPublicKeyInfo subjectPublicKeyInfo = SubjectPublicKeyInfo.getInstance(publicKey.getEncoded());
 
-            // The subject should be left blank, per spec
+            X500Name subject = IssuedCertificateAttributeHelper.buildSubject(platformCredentials);
             X509v3CertificateBuilder x509v3CertificateBuilder = new X509v3CertificateBuilder(issuer, serialNumber,
-                    notBefore, notAfter, null /* subjectName */, subjectPublicKeyInfo);
+                    notBefore, notAfter, subject, subjectPublicKeyInfo);
 
-            Extension subjectAlternativeName = IssuedCertificateAttributeHelper.buildSubjectAlternativeNameFromCerts(
-                    endorsementCredential, platformCredentials, deviceName);
+            // The subjectAltName must be critical when the subject is empty (RFC 5280)
+            x509v3CertificateBuilder.addExtension(Extension.subjectAlternativeName, subject.getRDNs().length == 0,
+                    IssuedCertificateAttributeHelper.buildSubjectAlternativeName(endorsementCredential, ekPublicKey));
 
             Extension authKeyIdentifier = IssuedCertificateAttributeHelper.buildAuthorityKeyIdentifier(acaCertificate);
-
-            x509v3CertificateBuilder.addExtension(subjectAlternativeName);
-
             if (authKeyIdentifier != null) {
                 x509v3CertificateBuilder.addExtension(authKeyIdentifier);
             }
+            x509v3CertificateBuilder.addExtension(Extension.subjectKeyIdentifier, false,
+                    new JcaX509ExtensionUtils().createSubjectKeyIdentifier(subjectPublicKeyInfo));
 
-            // identify cert as an AIK with this extension
-            if (IssuedCertificateAttributeHelper.EXTENDED_KEY_USAGE_EXTENSION != null) {
-                x509v3CertificateBuilder.addExtension(IssuedCertificateAttributeHelper.EXTENDED_KEY_USAGE_EXTENSION);
-            } else {
-                log.warn("Failed to build extended key usage extension and add to AIK");
-                throw new IllegalArgumentException(
-                        "Extended Key Usage attribute unavailable. Unable to issue certificates");
-            }
-
-            // Add signing extension
-            x509v3CertificateBuilder.addExtension(Extension.keyUsage, true,
-                    new KeyUsage(KeyUsage.digitalSignature | KeyUsage.keyEncipherment));
+            // The attestation key signs TPM-generated data only
+            // the LDevID key identifies the device as a client
+            KeyPurposeId keyPurpose = attestationKey
+                    ? KeyPurposeId.getInstance(IssuedCertificateAttributeHelper.TCG_KP_AIK_CERTIFICATE)
+                    : KeyPurposeId.id_kp_clientAuth;
+            x509v3CertificateBuilder.addExtension(Extension.extendedKeyUsage, true, new ExtendedKeyUsage(keyPurpose));
+            x509v3CertificateBuilder.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.digitalSignature));
+            x509v3CertificateBuilder.addExtension(Extension.certificatePolicies, false, attestationKey
+                    ? IssuedCertificateAttributeHelper.buildAttestationKeyPolicies()
+                    : IssuedCertificateAttributeHelper.buildDeviceIdentityKeyPolicies());
 
             // Basic constraints
             x509v3CertificateBuilder.addExtension(Extension.basicConstraints, true, new BasicConstraints(false));
@@ -536,7 +551,8 @@ public class CertificateRequestProcessorService {
             X509CertificateHolder holder = x509v3CertificateBuilder.build(signer);
 
             return new JcaX509CertificateConverter().setProvider("BC").getCertificate(holder);
-        } catch (IOException | IllegalArgumentException | OperatorCreationException | CertificateException exception) {
+        } catch (IOException | IllegalArgumentException | OperatorCreationException | CertificateException
+                 | NoSuchAlgorithmException exception) {
             throw new CertificateProcessingException("Encountered error while generating "
                     + "identity credential: " + exception.getMessage(), exception);
         }

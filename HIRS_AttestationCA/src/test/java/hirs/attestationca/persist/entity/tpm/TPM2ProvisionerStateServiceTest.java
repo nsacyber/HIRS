@@ -67,13 +67,18 @@ public class TPM2ProvisionerStateServiceTest {
         byte[] nonce = new byte[nonceSize];
         byte[] identityClaim = new byte[identityClaimSize];
 
+        byte[] certifyNonce = new byte[nonceSize];
+
         RANDOM_GENERATOR.nextBytes(nonce);
         RANDOM_GENERATOR.nextBytes(identityClaim);
+        RANDOM_GENERATOR.nextBytes(certifyNonce);
 
-        final TPM2ProvisionerState state = new TPM2ProvisionerState(nonce, identityClaim);
+        final TPM2ProvisionerState state = new TPM2ProvisionerState(nonce, identityClaim, certifyNonce);
 
         assertArrayEquals(nonce, state.getNonce());
         assertArrayEquals(identityClaim, state.getIdentityClaim());
+        assertArrayEquals(certifyNonce, state.getCertifyNonce());
+        assertNull(new TPM2ProvisionerState(nonce, identityClaim, null).getCertifyNonce());
     }
 
     /**
@@ -88,7 +93,7 @@ public class TPM2ProvisionerStateServiceTest {
         byte[] identityClaim = new byte[identityClaimSize];
 
         RANDOM_GENERATOR.nextBytes(identityClaim);
-        assertThrows(IllegalArgumentException.class, () -> new TPM2ProvisionerState(null, identityClaim));
+        assertThrows(IllegalArgumentException.class, () -> new TPM2ProvisionerState(null, identityClaim, null));
     }
 
     /**
@@ -104,7 +109,7 @@ public class TPM2ProvisionerStateServiceTest {
 
         RANDOM_GENERATOR.nextBytes(nonce);
 
-        assertThrows(IllegalArgumentException.class, () -> new TPM2ProvisionerState(nonce, null));
+        assertThrows(IllegalArgumentException.class, () -> new TPM2ProvisionerState(nonce, null, null));
     }
 
     /**
@@ -122,7 +127,7 @@ public class TPM2ProvisionerStateServiceTest {
 
         RANDOM_GENERATOR.nextBytes(nonce);
         RANDOM_GENERATOR.nextBytes(identityClaim);
-        assertThrows(IllegalArgumentException.class, () -> new TPM2ProvisionerState(nonce, identityClaim));
+        assertThrows(IllegalArgumentException.class, () -> new TPM2ProvisionerState(nonce, identityClaim, null));
     }
 
     /**
@@ -145,7 +150,7 @@ public class TPM2ProvisionerStateServiceTest {
         Long index = dis.readLong();
         dis.close();
 
-        final TPM2ProvisionerState value = new TPM2ProvisionerState(nonce, identityClaim);
+        final TPM2ProvisionerState value = new TPM2ProvisionerState(nonce, identityClaim, null);
         when(tpm2ProvisionerStateRepository.findByFirstPartOfNonce(index)).thenReturn(value);
 
         final TPM2ProvisionerState tpm2ProvisionerState = tpm2ProvisionerStateService.getTPM2ProvisionerState(nonce);
@@ -173,7 +178,7 @@ public class TPM2ProvisionerStateServiceTest {
         Long index = dis.readLong();
         dis.close();
 
-        final TPM2ProvisionerState value = new TPM2ProvisionerState(nonce, identityClaim);
+        final TPM2ProvisionerState value = new TPM2ProvisionerState(nonce, identityClaim, null);
         when(tpm2ProvisionerStateRepository.findByFirstPartOfNonce(index)).thenReturn(value);
 
         assertThrows(NullPointerException.class, () -> tpm2ProvisionerStateService.getTPM2ProvisionerState(null));
@@ -200,12 +205,39 @@ public class TPM2ProvisionerStateServiceTest {
         dis.close();
 
         final int nonce2Size = 7;
-        final TPM2ProvisionerState value = new TPM2ProvisionerState(nonce, identityClaim);
+        final TPM2ProvisionerState value = new TPM2ProvisionerState(nonce, identityClaim, null);
 
         when(tpm2ProvisionerStateRepository.findByFirstPartOfNonce(index)).thenReturn(value);
         final TPM2ProvisionerState tpm2ProvisionerState =
                 tpm2ProvisionerStateService.getTPM2ProvisionerState(new byte[nonce2Size]);
 
         assertNull(tpm2ProvisionerState);
+    }
+
+    /**
+     * Test nonce discretion.
+     *
+     * @throws IOException for any issues found while retrieving the TPM Provisioner State
+     */
+    @Test
+    public final void testGetTPM2ProvisionerStateDifferentNonce() throws IOException {
+        final int nonceSize = 32;
+        final int identityClaimSize = 360;
+        byte[] nonce = new byte[nonceSize];
+        byte[] identityClaim = new byte[identityClaimSize];
+
+        RANDOM_GENERATOR.nextBytes(nonce);
+        RANDOM_GENERATOR.nextBytes(identityClaim);
+
+        DataInputStream dis = new DataInputStream(new ByteArrayInputStream(nonce));
+        Long index = dis.readLong();
+        dis.close();
+
+        final TPM2ProvisionerState value = new TPM2ProvisionerState(nonce, identityClaim, null);
+        when(tpm2ProvisionerStateRepository.findByFirstPartOfNonce(index)).thenReturn(value);
+
+        byte[] otherNonce = nonce.clone();
+        otherNonce[nonceSize - 1] ^= 1;
+        assertNull(tpm2ProvisionerStateService.getTPM2ProvisionerState(otherNonce));
     }
 }

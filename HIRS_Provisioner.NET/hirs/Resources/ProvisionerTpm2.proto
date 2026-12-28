@@ -320,6 +320,7 @@ message VerificationChallenge {
     SignatureChallenge signature = 3;
     QuoteChallenge quote = 4;
     ExternalEvidenceChallenge external_evidence = 5;
+    CertifyChallenge certify = 6;
   }
 }
 
@@ -343,6 +344,11 @@ message QuoteChallenge {
   repeated AlgorithmId pcr_bank = 3;
 }
 
+message CertifyChallenge {
+  optional bytes nonce = 1;          // qualifyingData
+  optional bytes signing_key_id = 2; // key_id of the key that signs the attestation
+}
+
 message ExternalEvidenceChallenge {
   optional bytes nonce = 1;
   optional bytes request_context = 2;
@@ -358,6 +364,7 @@ message VerificationResult {
     SignatureResult signature = 3;
     QuoteResult quote = 4;
     ExternalEvidenceResult external_evidence = 5;
+    CertifyResult certify = 6;
   }
 }
 
@@ -374,6 +381,11 @@ message QuoteResult {
   optional bytes attest = 1; // e.g. TPM2B_ATTEST
   optional bytes attest_signature = 2; // e.g. TPMT_SIGNATURE
   repeated bytes pcr_values = 3;
+}
+
+message CertifyResult {
+  optional bytes attest = 1;           // TPM2B_ATTEST holding a TPMS_ATTEST of type TPM_ST_ATTEST_CERTIFY
+  optional bytes attest_signature = 2; // TPMT_SIGNATURE over the TPMS_ATTEST
 }
 
 message ExternalEvidenceResult {

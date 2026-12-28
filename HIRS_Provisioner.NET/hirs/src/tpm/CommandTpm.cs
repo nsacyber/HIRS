@@ -220,7 +220,8 @@ namespace hirs {
                     Log.Debug("EK {Template} already exists at 0x{Handle:X}.", template, handleInt);
                     return new EndorsementKey(template, existing, handleInt, true, null);
                 } else {
-                    Log.Warning("Object at 0x{Handle:X}, the conventional handle for EK {Template}, is not that EK " +
+                    // Handled by regenerating the EK, so it is recorded in the log file only (Debug), not shown on screen.
+                    Log.Debug("Object at 0x{Handle:X}, the conventional handle for EK {Template}, is not that EK " +
                                 "(looks like EK {Found}, or key type {Asym}). It will be left alone and the EK will " +
                                 "be regenerated into a transient handle instead.", handleInt, template,
                         KeyTemplateCatalog.ClassifyEk(existing), KeyTemplateCatalog.ClassifyAsymmetric(existing));
@@ -491,6 +492,15 @@ namespace hirs {
             if (verified) {
                 ctqr = new CommandTpmQuoteResponse(localQuotedInfo, localQuoteSig, localPcrValues);
             }
+        }
+
+        public (byte[] Attest, byte[] Signature) Certify(uint objectHandleInt, uint signHandleInt, byte[] qualifyingData) {
+            Attest certifyInfo = tpm.Certify(new TpmHandle(objectHandleInt), new TpmHandle(signHandleInt), qualifyingData,
+                new NullSigScheme(), out ISignatureUnion signature);
+            Marshaller tpmtSignature = new();
+            tpmtSignature.Put(signature.GetUnionSelector(), "sigAlg");
+            tpmtSignature.Put(signature, "signature");
+            return (certifyInfo.GetTpm2BRepresentation(), tpmtSignature.GetBytes());
         }
 
         // For non-restricted signing keys
