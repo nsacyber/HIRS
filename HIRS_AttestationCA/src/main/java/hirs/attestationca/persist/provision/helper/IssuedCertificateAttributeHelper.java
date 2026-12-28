@@ -4,76 +4,108 @@ import hirs.attestationca.persist.entity.userdefined.certificate.EndorsementCred
 import hirs.attestationca.persist.entity.userdefined.certificate.PlatformCredential;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.bouncycastle.asn1.ASN1Encodable;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1OctetString;
 import org.bouncycastle.asn1.DEROctetString;
+import org.bouncycastle.asn1.DERPrintableString;
+import org.bouncycastle.asn1.DERSequence;
 import org.bouncycastle.asn1.DERUTF8String;
-import org.bouncycastle.asn1.x500.AttributeTypeAndValue;
-import org.bouncycastle.asn1.x500.RDN;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x500.X500NameBuilder;
-import org.bouncycastle.asn1.x509.AttributeCertificateInfo;
+import org.bouncycastle.asn1.x500.style.BCStyle;
 import org.bouncycastle.asn1.x509.AuthorityKeyIdentifier;
-import org.bouncycastle.asn1.x509.ExtendedKeyUsage;
+import org.bouncycastle.asn1.x509.CertificatePolicies;
 import org.bouncycastle.asn1.x509.Extension;
-import org.bouncycastle.asn1.x509.Extensions;
 import org.bouncycastle.asn1.x509.GeneralName;
 import org.bouncycastle.asn1.x509.GeneralNames;
-import org.bouncycastle.asn1.x509.GeneralNamesBuilder;
-import org.bouncycastle.asn1.x509.KeyPurposeId;
+import org.bouncycastle.asn1.x509.OtherName;
+import org.bouncycastle.asn1.x509.PolicyInformation;
 import org.bouncycastle.asn1.x509.SubjectKeyIdentifier;
-import org.bouncycastle.asn1.x509.TBSCertificate;
 
 import java.io.IOException;
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.PublicKey;
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 
 /**
- * Builds extensions based on Platform and Endorsement credentials to provide in an issued
- * certificate.
+ * Builds the fields of the certificates for a device's attestation key (a LAK certificate) and its LDevID key.
  */
 @Slf4j
 public final class IssuedCertificateAttributeHelper {
 
     /**
-     * The extended key usage extension.
+     * id-on-hardwareModuleName (RFC 4108)
+     * the TPM's type and serial number
      */
-    public static final Extension EXTENDED_KEY_USAGE_EXTENSION;
-    private static final String TPM_ID_LABEL_OID = "2.23.133.2.15";
-    /**
-     * Object Identifier TCPA at TPM ID Label.
-     */
-    public static final ASN1ObjectIdentifier TCPA_AT_TPM_ID_LABEL =
-            new ASN1ObjectIdentifier(TPM_ID_LABEL_OID);
-    private static final ASN1ObjectIdentifier TCG_KP_AIK_CERTIFICATE_ATTRIBUTE =
-            new ASN1ObjectIdentifier("2.23.133.8.3");
+    public static final ASN1ObjectIdentifier HARDWARE_MODULE_NAME = new ASN1ObjectIdentifier("1.3.6.1.5.5.7.8.4");
 
-    static {
-        // Generates an extension that identifies a cert as an AIK cert
-        Extension extension = null;
-        try {
-            extension = new Extension(Extension.extendedKeyUsage, true,
-                    new ExtendedKeyUsage(new KeyPurposeId[] {
-                            KeyPurposeId.getInstance(TCG_KP_AIK_CERTIFICATE_ATTRIBUTE),
-                            KeyPurposeId.getInstance(KeyPurposeId.id_kp_clientAuth)
-                            }).getEncoded());
-        } catch (IOException e) {
-            log.error("Error generating extended key usage extension");
-        }
-        EXTENDED_KEY_USAGE_EXTENSION = extension;
-    }
+    /**
+     * id-on-permanentIdentifier (RFC 4043)
+     * an identifier that correlates certificates issued to the same TPM
+     */
+    public static final ASN1ObjectIdentifier PERMANENT_IDENTIFIER = new ASN1ObjectIdentifier("1.3.6.1.5.5.7.8.3");
+
+    /**
+     * The TCG hwType of TPM 2.0.
+     */
+    public static final ASN1ObjectIdentifier HW_TYPE_TPM_2_0 = new ASN1ObjectIdentifier("2.23.133.1.2");
+
+    /**
+     * tcg-on-ekPermIdSha256
+     * the assigner of a permanent identifier made with SHA-256
+     */
+    public static final ASN1ObjectIdentifier EK_PERM_ID_SHA256 = new ASN1ObjectIdentifier("2.23.133.12.1");
+
+    /**
+     * tcg-cap-verifiedTPMResidency
+     * the CA proved with TCG methods that the key is resident in the device's TPM
+     */
+    public static final ASN1ObjectIdentifier VERIFIED_TPM_RESIDENCY = new ASN1ObjectIdentifier("2.23.133.11.1.1");
+
+    /**
+     * tcg-cap-verifiedTPMFixed
+     * the CA verified that the key's fixedTPM attribute is set
+     */
+    public static final ASN1ObjectIdentifier VERIFIED_TPM_FIXED = new ASN1ObjectIdentifier("2.23.133.11.1.2");
+
+    /**
+     * tcg-cap-verifiedTPMRestricted
+     * the CA verified that the key's fixedTPM and restricted attributes are set
+     */
+    public static final ASN1ObjectIdentifier VERIFIED_TPM_RESTRICTED = new ASN1ObjectIdentifier("2.23.133.11.1.3");
+
+    /**
+     * tcg-kp-AIKCertificate
+     * the extended key usage of an attestation key certificate.
+     */
+    public static final ASN1ObjectIdentifier TCG_KP_AIK_CERTIFICATE = new ASN1ObjectIdentifier("2.23.133.8.3");
+
+    private static final String TPM_MANUFACTURER_PREFIX = "id:";
+
+    private static final int HEX_RADIX = 16;
+
+    private static final int ASCII_DELETE = 0x7F;
 
     private IssuedCertificateAttributeHelper() {
         // do not construct publicly
     }
 
     /**
-     * This method builds the AKI extension that will be stored in the generated
-     * Attestation Issued Certificate.
+     * Builds the AKI extension that will be stored in the generated Attestation Issued Certificate.
      *
      * @param acaCertificate ACA certificate to pull SKI from, that will be used to build matching AKI.
-     * @return the AKI extension.
+     * @return the AKI extension, or null if the ACA certificate has no SKI
      * @throws IOException on bad get instance for SKI.
      */
     public static Extension buildAuthorityKeyIdentifier(
@@ -97,106 +129,154 @@ public final class IssuedCertificateAttributeHelper {
     }
 
     /**
-     * Builds the subject alternative name based on the supplied certificates.
+     * The subject of an issued certificate: the platform manufacturer (O), model (CN) and serial number
+     * (serialNumber) from the platform certificate, as section 6.6.1 recommends. A base certificate is preferred to a
+     * delta. The subject is empty when no platform certificate has these fields.
      *
-     * @param endorsementCredential the endorsement credential
-     * @param platformCredentials   the platform credentials
-     * @param hostName              the host name
-     * @return the subject alternative name extension
-     * @throws IOException              an IO exception occurs building the extension
-     * @throws IllegalArgumentException if the host name is null
+     * @param platformCredentials the device's platform certificates. Can be null or empty.
+     * @return the subject. Can be empty.
      */
-    public static Extension buildSubjectAlternativeNameFromCerts(
-            final EndorsementCredential endorsementCredential,
-            final Collection<PlatformCredential> platformCredentials, final String hostName)
-            throws IOException, IllegalArgumentException {
-
-        if (StringUtils.isEmpty(hostName)) {
-            log.error("null host name");
-            throw new IllegalArgumentException("must provide host name");
-        }
-
-        // assemble AIK cert SAN, using info from EC and PC
-        X500NameBuilder nameBuilder = new X500NameBuilder();
-        populateEndorsementCredentialAttributes(endorsementCredential, nameBuilder);
-        if (platformCredentials != null) {
-            for (PlatformCredential platformCredential : platformCredentials) {
-                populatePlatformCredentialAttributes(platformCredential, nameBuilder);
-            }
-        }
-
-        // add the OID for the TCG-required TPM ID label
-        DERUTF8String idLabel = new DERUTF8String(hostName);
-        nameBuilder.addRDN(new AttributeTypeAndValue(TCPA_AT_TPM_ID_LABEL, idLabel));
-
-        // put everything into the SAN, usable by the certificate builder
-        GeneralNamesBuilder genNamesBuilder = new GeneralNamesBuilder();
-        genNamesBuilder.addName(new GeneralName(nameBuilder.build()));
-        DEROctetString sanContent =
-                new DEROctetString(genNamesBuilder.build().getEncoded());
-        Extension subjectAlternativeName = new Extension(Extension.subjectAlternativeName,
-                true, sanContent);
-
-        return subjectAlternativeName;
+    public static X500Name buildSubject(final Collection<PlatformCredential> platformCredentials) {
+        X500NameBuilder builder = new X500NameBuilder(BCStyle.INSTANCE);
+        Optional<PlatformCredential> platform = Optional.ofNullable(platformCredentials).stream()
+                .flatMap(Collection::stream)
+                .filter(credential -> credential != null)
+                .sorted((first, second) -> Boolean.compare(second.isPlatformBase(), first.isPlatformBase()))
+                .findFirst();
+        platform.map(PlatformCredential::getManufacturer).filter(StringUtils::isNotBlank)
+                .ifPresent(manufacturer -> builder.addRDN(BCStyle.O, manufacturer));
+        platform.map(PlatformCredential::getModel).filter(StringUtils::isNotBlank)
+                .ifPresent(model -> builder.addRDN(BCStyle.CN, model));
+        platform.map(PlatformCredential::getPlatformSerial).filter(StringUtils::isNotBlank)
+                .ifPresent(serial -> {
+                    // X520SerialNumber is a PrintableString
+                    if (DERPrintableString.isPrintableString(serial)) {
+                        builder.addRDN(BCStyle.SERIALNUMBER, new DERPrintableString(serial));
+                    } else {
+                        log.warn("The platform serial number is not a PrintableString; it is left out of the subject.");
+                    }
+                });
+        return builder.build();
     }
 
-    private static void populatePlatformCredentialAttributes(
-            final PlatformCredential platformCredential,
-            final X500NameBuilder nameBuilder) throws IOException {
-        if (platformCredential == null) {
-            return;
-        }
-
-        final RDN[] rdns;
-        try {
-            log.debug("Applying platform credential attributes to SAN");
-            AttributeCertificateInfo platformCredentialAttributeHolders =
-                    platformCredential.getAttributeCertificate().getAcinfo();
-            rdns = ((X500Name) GeneralNames.fromExtensions(
-                    platformCredentialAttributeHolders.getExtensions(),
-                    Extension.subjectAlternativeName).getNames()[0].getName()).getRDNs();
-        } catch (IllegalArgumentException iaEx) {
-            log.error("Unable to extract attributes from platform credential", iaEx);
-            return;
-        }
-
-        populateRdnAttributesInNameBuilder(nameBuilder, rdns);
+    /**
+     * The subjectAltName of an issued certificate.
+     *
+     * @param endorsementCredential the TPM's EK certificate
+     * @param ekPublicKey           the TPM's EK public key
+     * @return the subject alternative names
+     */
+    public static GeneralNames buildSubjectAlternativeName(final EndorsementCredential endorsementCredential,
+                                                           final PublicKey ekPublicKey) {
+        List<GeneralName> names = new ArrayList<>();
+        names.add(new GeneralName(GeneralName.otherName, new OtherName(HARDWARE_MODULE_NAME,
+                new DERSequence(new ASN1Encodable[] {
+                        HW_TYPE_TPM_2_0, new DEROctetString(hwSerialNum(endorsementCredential, ekPublicKey))}))));
+        ekCertificateDigest(endorsementCredential).ifPresent(digest -> names.add(new GeneralName(
+                GeneralName.otherName, new OtherName(PERMANENT_IDENTIFIER, new DERSequence(new ASN1Encodable[] {
+                        new DERUTF8String(digest), EK_PERM_ID_SHA256})))));
+        return new GeneralNames(names.toArray(GeneralName[]::new));
     }
 
-    private static void populateEndorsementCredentialAttributes(
-            final EndorsementCredential endorsementCredential, final X500NameBuilder nameBuilder) {
-        if (endorsementCredential == null) {
-            return;
-        }
+    /**
+     * The certificate policies of a LAK certificate.
+     *
+     * @return the certificate policies
+     */
+    public static CertificatePolicies buildAttestationKeyPolicies() {
+        return new CertificatePolicies(new PolicyInformation[] {
+                new PolicyInformation(VERIFIED_TPM_RESIDENCY), new PolicyInformation(VERIFIED_TPM_RESTRICTED)});
+    }
 
-        final RDN[] rdns;
+    /**
+     * The certificate policies of an LDevID certificate.
+     *
+     * @return the certificate policies
+     */
+    public static CertificatePolicies buildDeviceIdentityKeyPolicies() {
+        return new CertificatePolicies(new PolicyInformation[] {
+                new PolicyInformation(VERIFIED_TPM_RESIDENCY), new PolicyInformation(VERIFIED_TPM_FIXED)});
+    }
+
+    /**
+     * The hwSerialNum of the TPM's hardwareModuleName (section 8.1).
+     *
+     * @param endorsementCredential the TPM's EK certificate
+     * @param ekPublicKey           the TPM's EK public key
+     * @return the hwSerialNum octets
+     */
+    static byte[] hwSerialNum(final EndorsementCredential endorsementCredential, final PublicKey ekPublicKey) {
+        Optional<String> fromCertificate = Optional.ofNullable(endorsementCredential)
+                .flatMap(credential -> vendorId(credential.getManufacturer())
+                        .flatMap(vendor -> authorityKeyIdentifier(credential)
+                                .map(aki -> String.join(":", vendor, aki, hex(credential.getSerialNumber())))));
+        if (fromCertificate.isPresent()) {
+            return fromCertificate.get().getBytes(StandardCharsets.US_ASCII);
+        }
+        if (endorsementCredential != null) {
+            log.info("The EK certificate does not state both the TPM manufacturer and an authority key identifier; "
+                    + "the hardwareModuleName uses the digest of the EK public key.");
+        }
+        return sha256(ekPublicKey.getEncoded());
+    }
+
+    /**
+     * The TCG vendor ID of a tcg-at-tpmManufacturer value. Example: "id:53544D20".
+     *
+     * @param manufacturer the EK certificate's TPM manufacturer
+     * @return the vendor ID
+     */
+    static Optional<String> vendorId(final String manufacturer) {
+        return Optional.ofNullable(manufacturer)
+                .map(String::trim)
+                .filter(value -> value.regionMatches(true, 0, TPM_MANUFACTURER_PREFIX, 0,
+                        TPM_MANUFACTURER_PREFIX.length()))
+                .map(value -> value.substring(TPM_MANUFACTURER_PREFIX.length()))
+                .filter(hex -> hex.length() % 2 == 0 && hex.matches("[0-9A-Fa-f]+"))
+                .map(hex -> new String(HexFormat.of().parseHex(hex), StandardCharsets.US_ASCII))
+                .map(text -> text.replace("\0", "").stripTrailing().toUpperCase(Locale.ROOT))
+                .filter(text -> !text.isEmpty() && text.chars().allMatch(c -> c > ' ' && c < ASCII_DELETE));
+    }
+
+    private static Optional<String> authorityKeyIdentifier(final EndorsementCredential endorsementCredential) {
         try {
-            log.debug("Applying endorsement credential attributes to SAN");
-            X509Certificate endorsementX509 = endorsementCredential.getX509Certificate();
-            TBSCertificate tbsCertificate = TBSCertificate.getInstance(
-                    endorsementX509.getTBSCertificate());
-            Extensions extensions = tbsCertificate.getExtensions();
-            GeneralNames names = GeneralNames.fromExtensions(extensions,
-                    Extension.subjectAlternativeName);
-            if (names != null) {
-                X500Name x500 = (X500Name) names.getNames()[0].getName();
-                rdns = x500.getRDNs();
-                populateRdnAttributesInNameBuilder(nameBuilder, rdns);
-            } else {
-                log.error("No RDNs in endorsement credential attributes");
-            }
-        } catch (CertificateEncodingException e) {
-            log.error("Certificate encoding exception", e);
+            return Optional.ofNullable(endorsementCredential.getX509Certificate()
+                            .getExtensionValue(Extension.authorityKeyIdentifier.getId()))
+                    .map(value -> AuthorityKeyIdentifier.getInstance(ASN1OctetString.getInstance(value).getOctets()))
+                    .map(AuthorityKeyIdentifier::getKeyIdentifierObject)
+                    .map(id -> HexFormat.of().withUpperCase().formatHex(id.getOctets()));
         } catch (IOException e) {
-            log.error("Error creating x509 cert from endorsement credential", e);
+            log.warn("The EK certificate could not be read for its authority key identifier", e);
+            return Optional.empty();
         }
-
     }
 
-    private static void populateRdnAttributesInNameBuilder(final X500NameBuilder nameBuilder,
-                                                           final RDN[] rdns) {
-        for (final RDN rdn : rdns) {
-            nameBuilder.addRDN(rdn.getTypesAndValues()[0]);
+    private static Optional<String> ekCertificateDigest(final EndorsementCredential endorsementCredential) {
+        try {
+            return endorsementCredential == null ? Optional.empty()
+                    : Optional.of(HexFormat.of().withUpperCase().formatHex(
+                            sha256(endorsementCredential.getX509Certificate().getEncoded())));
+        } catch (IOException | CertificateEncodingException e) {
+            log.warn("The EK certificate could not be encoded for the permanent identifier", e);
+            return Optional.empty();
         }
+    }
+
+    private static byte[] sha256(final byte[] data) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(data);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available", e);
+        }
+    }
+
+    /**
+     * The serial number of an EK certificate in upper-case hexadecimal.
+     *
+     * @param serialNumber the serial number
+     * @return the hexadecimal text
+     */
+    static String hex(final BigInteger serialNumber) {
+        return serialNumber.toString(HEX_RADIX).toUpperCase(Locale.ROOT);
     }
 }

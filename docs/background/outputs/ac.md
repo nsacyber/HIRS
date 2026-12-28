@@ -62,6 +62,36 @@ The process generally follows these steps:
 
     For more detailed information on the process, see [Operational Flow](../operation/index.md).
 
+## Certificate Contents
+
+The ACA issues its certificates following the TPM 2.0 Keys for Device Identity and Attestation
+specification, Version 1.1, for an attestation key certified using the TPM's EK and the platform certificate
+(section 6.6):
+
+| Field | LAK certificate | LDevID certificate |
+| --- | --- | --- |
+| Serial number | random, 64 to 160 bits | random, 64 to 160 bits |
+| Subject | the platform manufacturer (O), model (CN) and serial number (serialNumber) from the platform certificate; empty without one | same as the LAK certificate |
+| Subject Alternative Name | a `hardwareModuleName` that identifies the TPM (hwType `2.23.133.1.2`, TPM 2.0) and, when the TPM has an EK certificate, a `permanentIdentifier` (SHA-256 of the EK certificate, assigner `tcg-on-ekPermIdSha256`). Critical only when the subject is empty | same as the LAK certificate |
+| Key Usage | digitalSignature | digitalSignature |
+| Extended Key Usage | tcg-kp-AIKCertificate (`2.23.133.8.3`) | id-kp-clientAuth |
+| Certificate Policies | tcg-cap-verifiedTPMResidency (`2.23.133.11.1.1`) and tcg-cap-verifiedTPMRestricted (`2.23.133.11.1.3`) | tcg-cap-verifiedTPMResidency (`2.23.133.11.1.1`) and tcg-cap-verifiedTPMFixed (`2.23.133.11.1.2`) |
+| Key identifiers | Authority and Subject Key Identifiers | Authority and Subject Key Identifiers |
+
+The hardwareModuleName's hwSerialNum is the TPM vendor ID, the EK certificate's authority key identifier and its
+serial number, separated by colons (for example `STM:571F...E09E:4B98...D1CC`). When the EK certificate does not
+state the vendor ID and an authority key identifier, or there is no EK certificate, it is the SHA-256 digest of the
+EK public key.
+
+The policies assert what the ACA verified before issuing the certificates:
+
+- **LAK:** the attestation key is resident in the TPM whose EK the ACA validated (TPM2_MakeCredential and
+  TPM2_ActivateCredential), and it is a restricted, fixedTPM signing key.
+- **LDevID:** the LDevID key is resident in the same TPM as the attestation key, and it is a fixedTPM signing key.
+  The ACA sends a certify challenge with the identity claim response; the provisioner answers it with TPM2_Certify,
+  the LDevID certified by the attestation key, and the ACA checks the attestation's nonce, the LDevID's Name and the
+  attestation key's signature. Without a valid certification, the ACA issues no LDevID certificate.
+
 ## What the Certificate Proves
 
 An Attestation Certificate typically validates the following:

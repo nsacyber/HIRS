@@ -1,3 +1,4 @@
+using FakeItEasy;
 using Google.Protobuf;
 using hirs;
 using Hirs.Pb;
@@ -67,6 +68,54 @@ namespace hirsTest.provisioner {
             Assert.That(results, Has.Count.EqualTo(1));
             Assert.That(results[0].KeyId, Is.EqualTo(ByteString.CopyFrom(2)));
             Assert.That(results[0].ExternalEvidence.Evidence.ToByteArray(), Is.EqualTo(nonce));
+        }
+
+        [Test]
+        public void TestAnswerCertifiesKeyWithTheNamedSigningKey() {
+            byte[] nonce = [7, 7, 7];
+            byte[] attest = [0, 3, 0xA, 0xB, 0xC];
+            byte[] signature = [0, 0x14, 0, 0xB];
+            IHirsAcaTpm tpm = A.Fake<IHirsAcaTpm>();
+            A.CallTo(() => tpm.Certify(0x80000002, 0x80000001, A<byte[]>.That.IsSameSequenceAs(nonce)))
+                .Returns((attest, signature));
+            ProvisioningKeys keys = new();
+            keys.Add(Candidate(1), At(0x80000001)); // the AK
+            keys.Add(Candidate(2), At(0x80000002)); // the LDevID
+
+            List<VerificationResult> results = keys.Answer([
+                new VerificationChallenge {
+                    KeyId = ByteString.CopyFrom(2),
+                    Certify = new() { Nonce = ByteString.CopyFrom(nonce), SigningKeyId = ByteString.CopyFrom(1) }
+                },
+                // The signing key was not offered
+                new VerificationChallenge {
+                    KeyId = ByteString.CopyFrom(2),
+                    Certify = new() { Nonce = ByteString.CopyFrom(nonce), SigningKeyId = ByteString.CopyFrom(9) }
+                }
+            ], tpm);
+
+            Assert.That(results, Has.Count.EqualTo(1));
+            Assert.That(results[0].KeyId, Is.EqualTo(ByteString.CopyFrom(2)));
+            Assert.That(results[0].Certify.Attest.ToByteArray(), Is.EqualTo(attest));
+            Assert.That(results[0].Certify.AttestSignature.ToByteArray(), Is.EqualTo(signature));
+        }
+
+        [Test]
+        public void TestCertifyIsNotAnsweredWithoutTheTpmOrWhenTheTpmFails() {
+            IHirsAcaTpm tpm = A.Fake<IHirsAcaTpm>();
+            A.CallTo(() => tpm.Certify(A<uint>._, A<uint>._, A<byte[]>._)).Throws(new InvalidOperationException("TPM_RC_AUTH_FAIL"));
+            ProvisioningKeys keys = new();
+            keys.Add(Candidate(1), At(0x80000001));
+            keys.Add(Candidate(2), At(0x80000002));
+            VerificationChallenge certify = new() {
+                KeyId = ByteString.CopyFrom(2),
+                Certify = new() { Nonce = ByteString.CopyFrom(1), SigningKeyId = ByteString.CopyFrom(1) }
+            };
+
+            Assert.Multiple(() => {
+                Assert.That(keys.Answer([certify]), Is.Empty);
+                Assert.That(keys.Answer([certify], tpm), Is.Empty);
+            });
         }
 
         [Test]

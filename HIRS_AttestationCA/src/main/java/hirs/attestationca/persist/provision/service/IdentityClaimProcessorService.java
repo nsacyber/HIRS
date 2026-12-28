@@ -13,6 +13,7 @@ import hirs.attestationca.persist.entity.userdefined.certificate.EndorsementCred
 import hirs.attestationca.persist.entity.userdefined.certificate.PlatformCredential;
 import hirs.attestationca.persist.entity.userdefined.report.DeviceInfoReport;
 import hirs.attestationca.persist.enums.AppraisalStatus;
+import hirs.attestationca.persist.provision.helper.LdevidCertification;
 import hirs.attestationca.persist.provision.helper.ParsedTpmPublic;
 import hirs.attestationca.persist.provision.helper.ProvisionUtils;
 import hirs.attestationca.persist.provision.helper.TpmMakeCredentialHelper;
@@ -152,12 +153,13 @@ public class IdentityClaimProcessorService {
             }
 
             // Package response
-            ProvisionerTpm2.IdentityClaimResponse identityClaimResponse
+            ProvisionerTpm2.IdentityClaimResponse.Builder responseBuilder
                     = ProvisionerTpm2.IdentityClaimResponse.newBuilder()
                     .setCredentialBlob(tpmCredential.credentialBlobTpm2b()).setPcrMask(pcrQuoteMask)
                     .setStatus(ProvisionerTpm2.ResponseStatus.PASS)
-                    .setEncryptedSecret(tpmCredential.secretTpm2b())
-                    .build();
+                    .setEncryptedSecret(tpmCredential.secretTpm2b());
+            LdevidCertification.challenge(identityClaim, nonce).ifPresent(responseBuilder::addChallenge);
+            ProvisionerTpm2.IdentityClaimResponse identityClaimResponse = responseBuilder.build();
 
             String identityClaimResponseJsonStringAfterSuccess = "";
             try {

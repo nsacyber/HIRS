@@ -441,6 +441,7 @@ public class Provisioner(Settings settings, CLI cli) : IHirsProvisioner {
             }
                 
             CertificateRequest akCertReq = AcaClient.CreateAkCertificateRequest(recoveredSecret, ctqr);
+            akCertReq.VerificationResult.AddRange(keys.Answer(icr.Challenge, tpm));
             string certificate;
             Log.Debug("Communicate certificate request to the ACA.");
             CertificateResponse cr = await AcaClient.PostCertificateRequest(akCertReq);
