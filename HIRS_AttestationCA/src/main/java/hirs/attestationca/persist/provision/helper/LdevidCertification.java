@@ -3,9 +3,6 @@ package hirs.attestationca.persist.provision.helper;
 import com.google.protobuf.ByteString;
 import hirs.attestationca.configuration.provisionerTpm2.ProvisionerTpm2;
 
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
 import java.util.Optional;
 
 /**
@@ -15,20 +12,23 @@ import java.util.Optional;
  */
 public final class LdevidCertification {
 
-    private static final byte[] NONCE_LABEL = "HIRS LDevID certification".getBytes(StandardCharsets.US_ASCII);
+    /**
+     * The length of the certification nonce.
+     */
+    public static final int NONCE_LENGTH = 32;
 
     private LdevidCertification() {
     }
 
     /**
-     * The challenge to certify the claim's LDevID with its AK. The claim must offer both as key candidates.
+     * The challenge to certify the claim's LDevID with its AK, with a new random nonce. The claim must offer both as
+     * key candidates. The ACA keeps the challenge's nonce with the provisioning session to check the certification.
      *
-     * @param identityClaim   the identity claim
-     * @param activationNonce the nonce sent with TPM2_MakeCredential for this provisioning session
+     * @param identityClaim the identity claim
      * @return the challenge, or empty if the claim has no LDevID or does not offer its keys as candidates
      */
     public static Optional<ProvisionerTpm2.VerificationChallenge> challenge(
-            final ProvisionerTpm2.IdentityClaim identityClaim, final byte[] activationNonce) {
+            final ProvisionerTpm2.IdentityClaim identityClaim) {
         if (!identityClaim.hasLdevidPublicArea()) {
             return Optional.empty();
         }
@@ -40,7 +40,7 @@ public final class LdevidCertification {
         return Optional.of(ProvisionerTpm2.VerificationChallenge.newBuilder()
                 .setKeyId(ldevidKeyId.get())
                 .setCertify(ProvisionerTpm2.CertifyChallenge.newBuilder()
-                        .setNonce(ByteString.copyFrom(nonce(activationNonce)))
+                        .setNonce(ByteString.copyFrom(ProvisionUtils.generateRandomBytes(NONCE_LENGTH)))
                         .setSigningKeyId(akKeyId.get()))
                 .build());
     }
@@ -50,15 +50,18 @@ public final class LdevidCertification {
      *
      * @param identityClaim      the identity claim
      * @param certificateRequest the certificate request
-     * @param activationNonce    the nonce sent with TPM2_MakeCredential for this provisioning session
+     * @param certifyNonce       the nonce of the challenge sent for this provisioning session; null if none was sent
      * @param akPub              the claim's AK public area
      * @param ldevidPub          the claim's LDevID public area
      * @return why the LDevID's residency is not proven, or empty if it is
      */
     public static Optional<String> verify(final ProvisionerTpm2.IdentityClaim identityClaim,
                                           final ProvisionerTpm2.CertificateRequest certificateRequest,
-                                          final byte[] activationNonce, final ParsedTpmPublic akPub,
+                                          final byte[] certifyNonce, final ParsedTpmPublic akPub,
                                           final ParsedTpmPublic ldevidPub) {
+        if (certifyNonce == null) {
+            return Optional.of("The ACA did not ask to certify the LDevID in this provisioning session.");
+        }
         Optional<ByteString> ldevidKeyId = keyId(identityClaim, identityClaim.getLdevidPublicArea());
         if (ldevidKeyId.isEmpty()) {
             return Optional.of("The identity claim does not offer the LDevID as a key candidate, so it could not be "
@@ -68,7 +71,7 @@ public final class LdevidCertification {
                 .filter(result -> result.getKeyId().equals(ldevidKeyId.get()) && result.hasCertify())
                 .findFirst()
                 .map(result -> TpmCertifyVerifier.verify(result.getCertify().getAttest().toByteArray(),
-                        result.getCertify().getAttestSignature().toByteArray(), nonce(activationNonce), ldevidPub,
+                        result.getCertify().getAttestSignature().toByteArray(), certifyNonce, ldevidPub,
                         akPub))
                 .orElse(Optional.of("The certificate request does not certify the LDevID with the AK."));
     }
@@ -86,23 +89,5 @@ public final class LdevidCertification {
                 .filter(candidate -> candidate.hasTpm() && candidate.getTpm().getPublicArea().equals(publicArea))
                 .map(ProvisionerTpm2.KeyCandidate::getKeyId)
                 .findFirst();
-    }
-
-    /**
-     * The qualifyingData of the certification, derived from the session's activation nonce so the ACA does not store
-     * it: SHA-256 of a label and the nonce.
-     *
-     * @param activationNonce the nonce sent with TPM2_MakeCredential for this provisioning session
-     * @return the certification nonce
-     */
-    static byte[] nonce(final byte[] activationNonce) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            digest.update(NONCE_LABEL);
-            digest.update(activationNonce);
-            return digest.digest();
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("SHA-256 is not available", e);
-        }
     }
 }

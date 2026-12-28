@@ -18,9 +18,11 @@ import java.security.Signature;
 import java.security.interfaces.ECPublicKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.ECGenParameterSpec;
+import java.util.Arrays;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -55,8 +57,6 @@ public class TpmCertifyVerifierTest {
     private static final byte[] NONCE = {1, 2, 3, 4, 5, 6, 7, 8};
 
     private static final byte[] OTHER_NONCE = {9};
-
-    private static final byte[] ACTIVATION_NONCE = {4, 2};
 
     private static final int NOT_TPM_GENERATED = 0x12345678;
 
@@ -147,7 +147,6 @@ public class TpmCertifyVerifierTest {
      */
     @Test
     public void ldevidCertificationRoundTrip() throws Exception {
-        byte[] activationNonce = ACTIVATION_NONCE;
         ProvisionerTpm2.IdentityClaim claim = ProvisionerTpm2.IdentityClaim.newBuilder()
                 .setAkPublicArea(ByteString.copyFrom(rsaAkPub.publicArea()))
                 .setLdevidPublicArea(ByteString.copyFrom(ldevidPub.publicArea()))
@@ -155,12 +154,14 @@ public class TpmCertifyVerifierTest {
                 .addKeyCandidates(candidate(2, ldevidPub))
                 .buildPartial();
 
-        ProvisionerTpm2.VerificationChallenge challenge = LdevidCertification.challenge(claim, activationNonce)
-                .orElseThrow();
+        ProvisionerTpm2.VerificationChallenge challenge = LdevidCertification.challenge(claim).orElseThrow();
         assertEquals(ByteString.copyFrom(new byte[] {2}), challenge.getKeyId());
         assertEquals(ByteString.copyFrom(new byte[] {1}), challenge.getCertify().getSigningKeyId());
 
         byte[] nonce = challenge.getCertify().getNonce().toByteArray();
+        assertEquals(LdevidCertification.NONCE_LENGTH, nonce.length);
+        assertFalse(Arrays.equals(nonce, LdevidCertification.challenge(claim).orElseThrow().getCertify().getNonce()
+                .toByteArray()));
         byte[] attest = attest(TpmCertifyVerifier.TPM_GENERATED_VALUE, TpmCertifyVerifier.TPM_ST_ATTEST_CERTIFY,
                 nonce, TpmNameHelper.computeName(ldevidPub));
         ProvisionerTpm2.CertificateRequest request = ProvisionerTpm2.CertificateRequest.newBuilder()
@@ -172,13 +173,14 @@ public class TpmCertifyVerifierTest {
                 .buildPartial();
 
         assertEquals(Optional.empty(),
-                LdevidCertification.verify(claim, request, activationNonce, rsaAkPub, ldevidPub));
+                LdevidCertification.verify(claim, request, nonce, rsaAkPub, ldevidPub));
         assertRefused("does not certify", LdevidCertification.verify(claim,
-                ProvisionerTpm2.CertificateRequest.getDefaultInstance(), activationNonce, rsaAkPub, ldevidPub));
+                ProvisionerTpm2.CertificateRequest.getDefaultInstance(), nonce, rsaAkPub, ldevidPub));
         assertRefused("nonce", LdevidCertification.verify(claim, request, OTHER_NONCE, rsaAkPub, ldevidPub));
+        assertRefused("did not ask", LdevidCertification.verify(claim, request, null, rsaAkPub, ldevidPub));
         ProvisionerTpm2.IdentityClaim withoutCandidates = claim.toBuilder().clearKeyCandidates().buildPartial();
-        assertTrue(LdevidCertification.challenge(withoutCandidates, activationNonce).isEmpty());
-        assertRefused("key candidate", LdevidCertification.verify(withoutCandidates, request, activationNonce,
+        assertTrue(LdevidCertification.challenge(withoutCandidates).isEmpty());
+        assertRefused("key candidate", LdevidCertification.verify(withoutCandidates, request, nonce,
                 rsaAkPub, ldevidPub));
     }
 

@@ -42,7 +42,7 @@ public class Tpm2ProvisionerStateService {
             final TPM2ProvisionerState stateFound =
                     tpm2ProvisionerStateRepository.findByFirstPartOfNonce(firstPartOfNonce);
 
-            if (stateFound != null && Arrays.areEqual(stateFound.getNonce(), nonce)) {
+            if (stateFound != null && Arrays.constantTimeAreEqual(stateFound.getNonce(), nonce)) {
                 return stateFound;
             }
         } catch (IOException ioEx) {

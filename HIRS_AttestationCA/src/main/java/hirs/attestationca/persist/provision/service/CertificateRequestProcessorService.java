@@ -193,7 +193,7 @@ public class CertificateRequestProcessorService {
                 }
                 // An LDevID certificate asserts the key's TPM residency, so it is issued only with the proof
                 Optional<String> notResident = LdevidCertification.verify(identityClaim, certificateRequest,
-                        tpm2ProvisionerState.getNonce(), akPub, ldevidPub);
+                        tpm2ProvisionerState.getCertifyNonce(), akPub, ldevidPub);
                 if (notResident.isPresent()) {
                     log.warn("No LDevID certificate is issued: {}", notResident.get());
                     ldevidPub = null;

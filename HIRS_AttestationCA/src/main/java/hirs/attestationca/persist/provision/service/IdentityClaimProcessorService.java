@@ -21,7 +21,6 @@ import hirs.attestationca.persist.provision.helper.TpmMakeCredentialHelper.TpmCr
 import hirs.attestationca.persist.provision.helper.TpmObjectAttributes;
 import hirs.attestationca.persist.provision.helper.TpmPublicHelper;
 import hirs.attestationca.persist.validation.SupplyChainValidationService;
-import hirs.utils.HexUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ArrayUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -141,12 +140,15 @@ public class IdentityClaimProcessorService {
 
             String pcrQuoteMask = PCR_QUOTE_MASK;
 
-            String strNonce = HexUtils.byteArrayToHexString(nonce);
-            log.info("Sending nonce: {}", strNonce);
+            Optional<ProvisionerTpm2.VerificationChallenge> ldevidChallenge =
+                    LdevidCertification.challenge(identityClaim);
+            byte[] certifyNonce = ldevidChallenge.map(challenge -> challenge.getCertify().getNonce().toByteArray())
+                    .orElse(null);
+
             log.info("Persisting identity claim of length: {}", identityClaimByteArray.length);
 
             tpm2ProvisionerStateService.saveTPM2ProvisionerState(
-                    new TPM2ProvisionerState(nonce, identityClaimByteArray));
+                    new TPM2ProvisionerState(nonce, identityClaimByteArray, certifyNonce));
 
             if (policySettings.isIgnoreImaEnabled()) {
                 pcrQuoteMask = PCR_QUOTE_MASK.replace("10,", "");
@@ -158,7 +160,7 @@ public class IdentityClaimProcessorService {
                     .setCredentialBlob(tpmCredential.credentialBlobTpm2b()).setPcrMask(pcrQuoteMask)
                     .setStatus(ProvisionerTpm2.ResponseStatus.PASS)
                     .setEncryptedSecret(tpmCredential.secretTpm2b());
-            LdevidCertification.challenge(identityClaim, nonce).ifPresent(responseBuilder::addChallenge);
+            ldevidChallenge.ifPresent(responseBuilder::addChallenge);
             ProvisionerTpm2.IdentityClaimResponse identityClaimResponse = responseBuilder.build();
 
             String identityClaimResponseJsonStringAfterSuccess = "";
