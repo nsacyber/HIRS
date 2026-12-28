@@ -71,7 +71,7 @@ The directory the command should be run from is included in each section below.
     default: pass `-p:PluginTrustKeyDir=<key directory>` to them.
     
     This page has more info about the configuration setting
-    [`hardware_manifest_collection_swid_enforced`](prov-config.md#hardware_manifest_collection_swid_enforced).
+    [`hardware_manifest_collection_sbom_enforced`](prov-config.md#hardware_manifest_collection_sbom_enforced).
 
     To build the ACA and Provisioner packages together from the repository root, run:
 

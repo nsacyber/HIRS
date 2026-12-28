@@ -132,9 +132,9 @@ command line arguments.
   using paccor’s shell scripts on Windows or Linux and according to the specifications
   for each Component Class Registry.
 
-### `hardware_manifest_collection_swid_enforced`
+### `hardware_manifest_collection_sbom_enforced`
 
-* When set to `true`, a plugin is loaded only if is accompanied by a signed SBOM (`plugin.cdx.json`, and 
+* The default is `true`. And enforced if the setting is missing. When `true`, a plugin is loaded only if it is accompanied by a signed SBOM (`plugin.cdx.json`, and 
 `plugin.cdx.json.asc`). Keys must be installed in a `trust` folder under the installation directory.
 Every file of its bundle will be verified to match the SBOM. [Provisioner build](prov-build.md) has additional details
 about how the provisioner bundles paccor's plugins. Third parties can publish an armored public key that users can add
