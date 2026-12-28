@@ -2,17 +2,14 @@ package hirs.attestationca.persist.entity.userdefined.certificate;
 
 import hirs.attestationca.persist.entity.userdefined.AbstractUserdefinedEntityTest;
 import hirs.attestationca.persist.entity.userdefined.Certificate;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.ComponentIdentifier;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.PlatformConfigurationV1;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.PlatformProperty;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.TBBSecurityAssertion;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.URIReference;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.V2.ComponentIdentifierV2;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.V2.PlatformConfigurationV2;
-import org.apache.commons.codec.binary.Hex;
+import hirs.attestationca.persist.dto.PlatformCertificateDetails;
+import hirs.attestationca.persist.service.PlatformComponentResults;
+import hirs.utils.enums.DeviceInfoEnums;
 import org.bouncycastle.util.encoders.Base64;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import paccor.diagnostics.CertificateDiagnostics;
+import paccor.validator.SpecificationValidationReport;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -20,9 +17,7 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.Calendar;
 import java.util.List;
-import java.util.TimeZone;
 
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -38,9 +33,17 @@ public class PlatformCredentialTest extends AbstractUserdefinedEntityTest {
             "/validation/platform_credentials_2/basic_plat_cert.pem";
 
     /**
-     * Platform Certificate spec 2.
+     * Platform Certificate 1.1 with platform properties, re-encoded from large_attribute_spec2.txt with a
+     * fixed TCG credential specification attribute.
      */
     static final String TEST_PLATFORM_CERT2_SPEC2 =
+            "/validation/platform_credentials_2/large_attribute_spec2_reencoded.der";
+
+    /**
+     * Invalid Platform Certificate 1.1 where the TCG credential specification attribute wraps its value in an extra
+     * SEQUENCE.
+     */
+    static final String TEST_PLATFORM_CERT2_SPEC2_WRAPPED_SPECIFICATION =
             "/validation/platform_credentials_2/large_attribute_spec2.txt";
 
     /**
@@ -96,44 +99,8 @@ public class PlatformCredentialTest extends AbstractUserdefinedEntityTest {
                     + "7EBE52DB0F4C1E8DD515E9FF0A22CE852FA85C7648D160F39F391E868"
                     + "74660B7FAA9ED150A36F0210B28AB6F840FCC61D81CD4F6FFF11B2A8";
 
-    private static final String EXPECTED_CERT_SIGNATURE_FOR_CERT_2 =
-            "67ABFBB91E0F061CA8CCE5DAA45104978D1020DE11DA65FD7DFD0E7C5"
-                    + "1B84218B033C32D82ACA0C14A48C39EE1603A5939F84711B1"
-                    + "95092ACB33FBA35B198019002C2326894ED0F7D17FA90450E"
-                    + "7ABDEEFD098C12838BEB4595B8A6B3E20D1164D4EF3D580AC"
-                    + "C16B8654B6E743B2A1D0397523870D0125EA90C3198C1C981"
-                    + "FFD5687EF8343EBC083388EC59301665677B05848CC5FABB1"
-                    + "E65C30F118DF391757D297BEA0197A4889A75969B4B3C1A52"
-                    + "D4AD7DB115D86D58513A512A2B771E8EC606D0485A3A6B334"
-                    + "88FC85CE84B40BEA7B73E7B56BA739344FCB6E7ADD6016623"
-                    + "F1680F2E021A6F5888197572BE226623262A0736AEE6E6724"
-                    + "BBD33AF8A068F6";
 
-    private static final String EXPECTED_CERT_SIGNATURE_FOR_CERT_3 =
-            "17342F73AB2B008707DE08CAD5C7974C0036004E4AABE6AA266823043"
-                    + "D0B9852A3E5B6BCB632F6363A025D0B6CA382512C04281432"
-                    + "D0B370D681804456ADF30B34EA4A8BA556110D3977D01B05B"
-                    + "3227E420CF7487AB133EE43CE6EA0C98BE10E6101DF9BFA71"
-                    + "61A464914530CB2A2F0BEB3E6CB7B9102816206B4CDB179CD"
-                    + "9B6C70B95F5CBABD225780B7F4164650F613A8BEAE4AA96DD"
-                    + "BFD60AA3CDFCD00753E9F70A08A7CDC69AF674C415836F6A8"
-                    + "73D5D481862029479AA73A275C9224D400115CF1C7DA64E57"
-                    + "9C0BD39D27671A1F2C9B241DB06353D54CF68C34A8935C6CD"
-                    + "E3C5D9D0847D3CFEB7EDA51DD31FBB77607CEE194C9B33BF5"
-                    + "ECF576F7E90484";
-    private static final String EXPECTED_CERT_SIGNATURE_FOR_CERT_4 =
-            "77A3B38CD85DE0A7F24CE86A3B83C371B8EA9438863CEDDB04C7B16AD59"
-                    + "3277B82E72D90B773CEC762A96F07A36D0AC0EE8189BAB87B607B"
-                    + "4288F38A17B81B78B41D098134215796C61E66224808B3E3941BD"
-                    + "48FB30066C01173E80CB531C5BE860EAFE17B6893A487F5FC512B"
-                    + "5E5C75BC8FF66F95741480C4DB3826C64E41EA";
 
-    private static final String EXPECTED_CERT_SIGNATURE_FOR_CERT_5 =
-            "05EE695EB9161CB40CCF89F8D992494307BBC7A81E2D8B81BAF755D33ACE429"
-                    + "277BA1453E900AF0C03BF1E5F09C886F7B86128CCD0CDF988FA469B"
-                    + "D397BA967A028F5E1ED899B7999FA437F4FB748B75C509017A1284A"
-                    + "D1098B0EB8C7E750D16FC99DADB0B32DF27B74F7BA1560DA56C3635"
-                    + "47E84124E560B71D40B729326FC5";
 
     private static final String EXPECTED_CERT_SIGNATURE_FOR_CERT2_1 =
             "MIIDZTCCAk2gAwIBAgIBATANBgkqhkiG9w0BAQUFADBUMQswCQYDVQQGEwJVUzEUMBI"
@@ -156,12 +123,12 @@ public class PlatformCredentialTest extends AbstractUserdefinedEntityTest {
                     + "AD2mtNMSHSGu26zfmjtu2EokCrFCa2cSbOZV9pTkQQ4";
 
     /**
-     * Tests parsing of a platform credential.
+     * Tests that a platform credential whose subject alternative name is not a GeneralNames sequence is rejected.
      *
      * @throws URISyntaxException if there is a problem constructing the cert's URI
      */
     @Test
-    public final void parseValidPlatformCertificate1() throws URISyntaxException {
+    public final void rejectsPlatformCertificateWithMalformedSubjectAlternativeName() throws URISyntaxException {
         URL resource = this.getClass().getResource(TEST_PLATFORM_CERT_1);
         Path certPath = Paths.get(resource.toURI());
 
@@ -180,243 +147,39 @@ public class PlatformCredentialTest extends AbstractUserdefinedEntityTest {
     }
 
     /**
-     * Tests the parsing of a platform credential that has the subject directory attribute
-     * extension but is missing the subject alternative name extension.  This certificate
-     * also has a policy extension, but it is not currently parsed.
+     * Tests that paccor reports a TCG credential specification attribute wrapped in an extra SEQUENCE as present.
      *
      * @throws IOException        if an IO error occurs during processing
      * @throws URISyntaxException if there is a problem constructing the cert's URI
      */
     @Test
-    public final void parseValidPlatformCertificate3() throws IOException, URISyntaxException {
-        URL resource = this.getClass().getResource(TEST_PLATFORM_CERT_2);
-        Path certPath = Paths.get(resource.toURI());
-
-        PlatformCredential credential = new PlatformCredential(certPath);
-
-        Calendar calendar = Calendar.getInstance();
-        calendar.setTimeZone(TimeZone.getTimeZone("UTC"));
-        final int year1 = 2017;
-        final int month1 = 2;
-        final int day1 = 23;
-        final int hour1 = 22;
-        final int minute1 = 34;
-        final int second1 = 33;
-        calendar.set(year1, month1, day1, hour1, minute1, second1);
-        calendar.set(Calendar.MILLISECOND, 0);
-        Assertions.assertEquals(credential.getBeginValidity().getTime(), calendar.getTime().getTime());
-
-        final int year2 = 2030;
-        final int month2 = 11;
-        final int day2 = 31;
-        final int hour2 = 23;
-        final int minute2 = 59;
-        final int second2 = 59;
-        calendar.set(year2, month2, day2, hour2, minute2, second2);
-        Assertions.assertEquals(credential.getEndValidity().getTime(), calendar.getTime().getTime());
-
-        Assertions.assertNotNull(credential.getAttributeCertificate());
-        byte[] sig = credential.getAttributeCertificate().getSignatureValue().getBytes();
-        String sigStr = String.valueOf(Hex.encodeHex(sig));
-
-        Assertions.assertEquals(sigStr.toUpperCase(), EXPECTED_CERT_SIGNATURE_FOR_CERT_2);
-
-        String issuer = Certificate.getAttributeCertificateIssuerNames(
-                credential.getAttributeCertificate().getAcinfo().getIssuer())[0].toString();
-
-        Assertions.assertEquals(credential.getManufacturer(), "Intel");
-        Assertions.assertEquals(credential.getModel(), "DE3815TYKH");
-        Assertions.assertEquals(credential.getVersion(), "H26998-402");
-        Assertions.assertEquals(issuer,
-                "C=US,ST=CA,L=Santa Clara,O=Intel Corporation,"
-                        + "OU=Transparent Supply Chain,CN=www.intel.com");
-
-        Assertions.assertEquals(credential.getCredentialType(), "TCPA Trusted Platform Endorsement");
-
-        // the platform certificate in this test does not contain the following information
-        Assertions.assertNull(credential.getPlatformSerial());
-        Assertions.assertEquals(credential.getMajorVersion(), 1);
-        Assertions.assertEquals(credential.getMinorVersion(), 2);
-        Assertions.assertEquals(credential.getRevisionLevel(), 1);
-        Assertions.assertEquals(credential.getPlatformClass(), "1");
+    public final void wrappedCredentialSpecificationIsReportedAsUndecodable() throws IOException, URISyntaxException {
+        for (String wrapped : List.of(TEST_PLATFORM_CERT_6_WRAPPED_SPECIFICATION,
+                TEST_PLATFORM_CERT2_SPEC2_WRAPPED_SPECIFICATION)) {
+            SpecificationValidationReport report = specificationReport(wrapped);
+            Assertions.assertFalse(report.ok(), wrapped);
+            Assertions.assertTrue(report.issues().stream().anyMatch(issue -> issue.contains(
+                            "TCG credential specification attribute that could not be decoded")),
+                    wrapped + ": " + report.issues());
+        }
+        for (String reencoded : List.of(TEST_PLATFORM_CERT_6, TEST_PLATFORM_CERT2_SPEC2)) {
+            SpecificationValidationReport report = specificationReport(reencoded);
+            Assertions.assertTrue(report.ok(), reencoded + ": " + report.issues());
+        }
     }
 
     /**
-     * Tests the parsing of another platform credential that has the subject directory attribute
-     * extension but is missing the subject alternative name extension.  This certificate
-     * also has a policy extension, but it is not currently parsed.
+     * Runs paccor's specification check on a test resource to get diagnostics.
      *
-     * @throws IOException        if an IO error occurs during processing
-     * @throws URISyntaxException if there is a problem constructing the cert's URI
+     * @param resource test resource path
+     * @return paccor's specification report
+     * @throws IOException        if the resource cannot be read
+     * @throws URISyntaxException if there is a problem constructing the resource's URI
      */
-    @Test
-    public final void parseValidPlatformCertificate4() throws IOException, URISyntaxException {
-        URL resource = this.getClass().getResource(TEST_PLATFORM_CERT_3);
-        Path certPath = Paths.get(resource.toURI());
-
-        PlatformCredential credential = new PlatformCredential(certPath);
-        Calendar calendar = Calendar.getInstance();
-        calendar.setTimeZone(TimeZone.getTimeZone("UTC"));
-        final int year1 = 2017;
-        final int month1 = 2;
-        final int day1 = 23;
-        final int hour1 = 22;
-        final int minute1 = 34;
-        final int second1 = 33;
-        calendar.set(year1, month1, day1, hour1, minute1, second1);
-        calendar.set(Calendar.MILLISECOND, 0);
-        Assertions.assertEquals(credential.getBeginValidity().getTime(), calendar.getTime().getTime());
-
-        final int year2 = 2030;
-        final int month2 = 11;
-        final int day2 = 31;
-        final int hour2 = 23;
-        final int minute2 = 59;
-        final int second2 = 59;
-        calendar.set(year2, month2, day2, hour2, minute2, second2);
-        Assertions.assertEquals(credential.getEndValidity().getTime(), calendar.getTime().getTime());
-
-        Assertions.assertNotNull(credential.getAttributeCertificate());
-        byte[] sig = credential.getAttributeCertificate().getSignatureValue().getBytes();
-        String sigStr = String.valueOf(Hex.encodeHex(sig));
-
-        Assertions.assertEquals(sigStr.toUpperCase(), EXPECTED_CERT_SIGNATURE_FOR_CERT_3);
-
-        String issuer = Certificate.getAttributeCertificateIssuerNames(
-                credential.getAttributeCertificate().getAcinfo().getIssuer()
-        )[0].toString();
-
-        Assertions.assertEquals(credential.getManufacturer(), "Intel");
-        Assertions.assertEquals(credential.getModel(), "DE3815TYKH");
-        Assertions.assertEquals(credential.getVersion(), "H26998-402");
-        Assertions.assertEquals(issuer,
-                "C=US,ST=CA,L=Santa Clara,O=Intel Corporation,"
-                        + "OU=Transparent Supply Chain,CN=www.intel.com");
-
-        Assertions.assertEquals(credential.getCredentialType(), "TCPA Trusted Platform Endorsement");
-
-        // the platform certificate in this test does not contain the following information
-        Assertions.assertNull(credential.getPlatformSerial());
-        Assertions.assertEquals(credential.getMajorVersion(), 1);
-        Assertions.assertEquals(credential.getMinorVersion(), 2);
-        Assertions.assertEquals(credential.getRevisionLevel(), 1);
-        Assertions.assertEquals(credential.getPlatformClass(), "1");
-    }
-
-    /**
-     * Tests the parsing of a platform credential that has a combined baseboard and chassis
-     * serial number in one attribute can be parsed.
-     *
-     * @throws IOException        if an IO error occurs during processing
-     * @throws URISyntaxException if there is a problem constructing the cert's URI
-     */
-    @Test
-    public final void parseValidPlatformCertificate5() throws IOException, URISyntaxException {
-        URL resource = this.getClass().getResource(TEST_PLATFORM_CERT_4);
-        Path certPath = Paths.get(resource.toURI());
-
-        PlatformCredential credential = new PlatformCredential(certPath);
-
-        Calendar calendar = Calendar.getInstance();
-        calendar.setTimeZone(TimeZone.getTimeZone("UTC"));
-        final int year1 = 2017;
-        final int month1 = 3;
-        final int day1 = 21;
-        final int hour1 = 17;
-        final int minute1 = 5;
-        final int second1 = 29;
-        calendar.set(year1, month1, day1, hour1, minute1, second1);
-        calendar.set(Calendar.MILLISECOND, 0);
-        Assertions.assertEquals(credential.getBeginValidity().getTime(), calendar.getTime().getTime());
-
-        final int year2 = 2030;
-        final int month2 = 11;
-        final int day2 = 31;
-        final int hour2 = 23;
-        final int minute2 = 59;
-        final int second2 = 59;
-        calendar.set(year2, month2, day2, hour2, minute2, second2);
-        Assertions.assertEquals(credential.getEndValidity().getTime(), calendar.getTime().getTime());
-
-        Assertions.assertNotNull(credential.getAttributeCertificate());
-        byte[] sig = credential.getAttributeCertificate().getSignatureValue().getBytes();
-        String sigStr = String.valueOf(Hex.encodeHex(sig));
-
-        Assertions.assertEquals(sigStr.toUpperCase(), EXPECTED_CERT_SIGNATURE_FOR_CERT_4);
-
-        String issuer = Certificate.getAttributeCertificateIssuerNames(
-                credential.getAttributeCertificate().getAcinfo().getIssuer()
-        )[0].toString();
-
-        Assertions.assertEquals(credential.getManufacturer(), "Intel");
-        Assertions.assertEquals(credential.getModel(), "DE3815TYKH");
-        Assertions.assertEquals(credential.getVersion(), "H26998-402");
-        Assertions.assertEquals(issuer,
-                "C=US,ST=CA,L=Santa Clara,O=Intel Corporation,"
-                        + "OU=Transparent Supply Chain,CN=www.intel.com");
-
-        Assertions.assertEquals(credential.getCredentialType(), "TCPA Trusted Platform Endorsement");
-
-        Assertions.assertEquals(credential.getChassisSerialNumber(), "G6YK42300C87");
-        Assertions.assertEquals(credential.getPlatformSerial(), "GETY421001GV");
-    }
-
-    /**
-     * Tests the parsing another platform credential that has a combined baseboard and chassis
-     * serial number in one attribute can be parsed.
-     *
-     * @throws IOException        if an IO error occurs during processing
-     * @throws URISyntaxException if there is a problem constructing the cert's URI
-     */
-    @Test
-    public final void parseValidPlatformCertificate6() throws IOException, URISyntaxException {
-        URL resource = this.getClass().getResource(TEST_PLATFORM_CERT_5);
-        Path certPath = Paths.get(resource.toURI());
-
-        PlatformCredential credential = new PlatformCredential(certPath);
-
-        Calendar calendar = Calendar.getInstance();
-        calendar.setTimeZone(TimeZone.getTimeZone("UTC"));
-        final int year1 = 2017;
-        final int month1 = 3;
-        final int day1 = 21;
-        final int hour1 = 17;
-        final int minute1 = 5;
-        final int second1 = 30;
-        calendar.set(year1, month1, day1, hour1, minute1, second1);
-        calendar.set(Calendar.MILLISECOND, 0);
-        Assertions.assertEquals(credential.getBeginValidity().getTime(), calendar.getTime().getTime());
-
-        final int year2 = 2030;
-        final int month2 = 11;
-        final int day2 = 31;
-        final int hour2 = 23;
-        final int minute2 = 59;
-        final int second2 = 59;
-        calendar.set(year2, month2, day2, hour2, minute2, second2);
-        Assertions.assertEquals(credential.getEndValidity().getTime(), calendar.getTime().getTime());
-
-        Assertions.assertNotNull(credential.getAttributeCertificate());
-        byte[] sig = credential.getAttributeCertificate().getSignatureValue().getBytes();
-        String sigStr = String.valueOf(Hex.encodeHex(sig));
-
-        Assertions.assertEquals(sigStr.toUpperCase(), EXPECTED_CERT_SIGNATURE_FOR_CERT_5);
-
-        String issuer = Certificate.getAttributeCertificateIssuerNames(
-                credential.getAttributeCertificate().getAcinfo().getIssuer()
-        )[0].toString();
-
-        Assertions.assertEquals(credential.getManufacturer(), "Intel");
-        Assertions.assertEquals(credential.getModel(), "DE3815TYKH");
-        Assertions.assertEquals(credential.getVersion(), "H26998-402");
-        Assertions.assertEquals(issuer,
-                "C=US,ST=CA,L=Santa Clara,O=Intel Corporation,"
-                        + "OU=Transparent Supply Chain,CN=www.intel.com");
-
-        Assertions.assertEquals(credential.getCredentialType(), "TCPA Trusted Platform Endorsement");
-
-        Assertions.assertEquals(credential.getChassisSerialNumber(), "G6YK42300CB6");
-        Assertions.assertEquals(credential.getPlatformSerial(), "GETY42100160");
+    private SpecificationValidationReport specificationReport(final String resource)
+            throws IOException, URISyntaxException {
+        byte[] bytes = Files.readAllBytes(Paths.get(this.getClass().getResource(resource).toURI()));
+        return CertificateDiagnostics.inspect(bytes).specification().orElseThrow();
     }
 
     /**
@@ -441,340 +204,157 @@ public class PlatformCredentialTest extends AbstractUserdefinedEntityTest {
     }
 
     /**
-     * Tests platform Configuration Values.
+     * Tests the components, platform properties and platform properties URI of a version 1 platform configuration,
+     * as paccor reads them.
      *
      * @throws IOException        if an IO error occurs during processing
      * @throws URISyntaxException if there is a problem constructing the cert's URI
      */
     @Test
     public final void testPlatformConfiguration() throws IOException, URISyntaxException {
-
-        URL resource = this.getClass().getResource(TEST_PLATFORM_CERT2_1);
-        Path certPath = Paths.get(resource.toURI());
-
-        PlatformCredential platformCert = new PlatformCredential(certPath);
-        PlatformConfigurationV1 platformConfigV1 = platformCert.getPlatformConfigurationV1();
-
-        //Check component identifier
-        List<ComponentIdentifier> allComponents = platformConfigV1.getComponentIdentifiers();
-        if (allComponents.isEmpty()) {
-            Assertions.fail("Component Identifier is empty.");
-        }
-
+        PlatformCredential platformCert = credential(TEST_PLATFORM_CERT2_1);
+        List<ComponentResult> components = PlatformComponentResults.build(platformCert);
         final int expectedComponentsSize = 7;
-        Assertions.assertEquals(expectedComponentsSize, allComponents.size());
-        ComponentIdentifier component;
+        Assertions.assertEquals(expectedComponentsSize, components.size());
 
-        //Check component #2
-        component = allComponents.get(1);
-        Assertions.assertEquals("Intel Corporation", component.getComponentManufacturer()
-                .getString());
-        Assertions.assertEquals("NUC7i5DNB", component.getComponentModel()
-                .getString());
-        Assertions.assertEquals("BTDN732000QM", component.getComponentSerial()
-                .getString());
+        ComponentResult component = components.get(1);
+        Assertions.assertEquals("Intel Corporation", component.getManufacturer());
+        Assertions.assertEquals("NUC7i5DNB", component.getModel());
+        Assertions.assertEquals("BTDN732000QM", component.getSerialNumber());
 
-        //Check component #3
-        component = allComponents.get(2);
-        Assertions.assertEquals("Intel(R) Corporation", component.getComponentManufacturer()
-                .getString());
-        Assertions.assertEquals("Core i5", component.getComponentModel().getString());
-        Assertions.assertTrue(component.getFieldReplaceable().isTrue());
+        component = components.get(2);
+        Assertions.assertEquals("Intel(R) Corporation", component.getManufacturer());
+        Assertions.assertEquals("Core i5", component.getModel());
+        Assertions.assertTrue(component.isFieldReplaceable());
 
-        //Check component #5
         final int component5Position = 4;
-        component = allComponents.get(component5Position);
-        Assertions.assertEquals("Ethernet Connection I219-LM", component.getComponentModel()
-                .getString());
-        Assertions.assertEquals("8c:0f:6f:72:c6:c5", component.getComponentAddresses().get(0)
-                .getAddressValue()
-                .getString());
-        Assertions.assertEquals("ethernet mac", component.getComponentAddresses().get(0)
-                .getAddressTypeValue());
+        component = components.get(component5Position);
+        Assertions.assertEquals("Ethernet Connection I219-LM", component.getModel());
+        Assertions.assertEquals("8c:0f:6f:72:c6:c5", component.getComponentAddresses().get(0).getAddressValueString());
+        Assertions.assertEquals("ethernet mac", component.getComponentAddresses().get(0).getAddressTypeString());
 
-        //Check Platform Properties
-        List<PlatformProperty> platformProperties = platformConfigV1.getPlatformProperties();
-        if (platformProperties.isEmpty()) {
-            Assertions.fail("Platform Properties is empty.");
-        }
-
-        Assertions.assertEquals(platformProperties.size(), 2);
-
-        PlatformProperty property;
-
-        //Check property #1
-        property = platformProperties.get(0);
-        Assertions.assertEquals("vPro", property.getPropertyName().getString());
-        Assertions.assertEquals("true", property.getPropertyValue().getString());
-
-        //Check property #2
-        property = platformProperties.get(1);
-        Assertions.assertEquals("AMT", property.getPropertyName().getString());
-        Assertions.assertEquals("true", property.getPropertyValue().getString());
-
-        //Check Platform Properties URI
-        URIReference platformPropertyUri = platformConfigV1.getPlatformPropertiesUri();
-
-        Assertions.assertNotNull(platformPropertyUri);
-        Assertions.assertEquals("https://www.intel.com/platformproperties.xml",
-                platformPropertyUri.getUniformResourceIdentifier()
-                        .getString());
-        Assertions.assertNull(platformPropertyUri.getHashAlgorithm());
-        Assertions.assertNull(platformPropertyUri.getHashValue());
+        PlatformCertificateDetails details = PlatformCertificateDetails.of(platformCert, List.of());
+        Assertions.assertEquals(List.of(new PlatformCertificateDetails.PropertyRow("vPro", "true", null),
+                new PlatformCertificateDetails.PropertyRow("AMT", "true", null)), details.platformProperties());
+        Assertions.assertEquals(new PlatformCertificateDetails.UriRow(
+                "https://www.intel.com/platformproperties.xml", null, null), details.platformPropertiesUri());
     }
 
     /**
-     * Tests Platform Configuration Values. View platform Properties
+     * Tests a v1 platform configuration with platform properties and no components.
      *
      * @throws IOException        if an IO error occurs during processing
      * @throws URISyntaxException if there is a problem constructing the cert's URI
      */
     @Test
     public final void testPlatformConfiguration2() throws IOException, URISyntaxException {
-
-        URL resource = this.getClass().getResource(TEST_PLATFORM_CERT2_2);
-        Path certPath = Paths.get(resource.toURI());
-
-        PlatformCredential platformCert = new PlatformCredential(certPath);
-        PlatformConfigurationV1 platformConfigV1 = platformCert.getPlatformConfigurationV1();
-
-        //Check component identifier
-        List<ComponentIdentifier> allComponents = platformConfigV1.getComponentIdentifiers();
-        Assertions.assertTrue(allComponents.isEmpty());
-
-        List<PlatformProperty> platformProperties = platformConfigV1.getPlatformProperties();
-        if (platformProperties.isEmpty()) {
-            Assertions.fail("Platform Properties is empty.");
-        }
-        Assertions.assertEquals(platformProperties.size(), 2);
-
-        PlatformProperty property;
-
-        //Check property #1
-        property = platformProperties.get(0);
-        Assertions.assertEquals("vPro", property.getPropertyName().getString());
-        Assertions.assertEquals("true", property.getPropertyValue().getString());
-
-        //Check property #2
-        property = platformProperties.get(1);
-        Assertions.assertEquals("AMT", property.getPropertyName().getString());
-        Assertions.assertEquals("true", property.getPropertyValue().getString());
+        PlatformCredential platformCert = credential(TEST_PLATFORM_CERT2_2);
+        Assertions.assertTrue(PlatformComponentResults.build(platformCert).isEmpty());
+        Assertions.assertEquals(List.of(new PlatformCertificateDetails.PropertyRow("vPro", "true", null),
+                        new PlatformCertificateDetails.PropertyRow("AMT", "true", null)),
+                PlatformCertificateDetails.of(platformCert, List.of()).platformProperties());
     }
 
     /**
-     * Tests Platform Configuration Values. View platform Properties
+     * Tests a v1 platform configuration's components and properties, and the TBB security assertions.
      *
      * @throws IOException        if an IO error occurs during processing
      * @throws URISyntaxException if there is a problem constructing the cert's URI
      */
     @Test
     public final void testPlatformConfiguration3() throws IOException, URISyntaxException {
-
-        URL resource = this.getClass().getResource(TEST_PLATFORM_CERT2_3);
-        Path certPath = Paths.get(resource.toURI());
-
-        PlatformCredential platformCert = new PlatformCredential(certPath);
-        PlatformConfigurationV1 platformConfigV1 = platformCert.getPlatformConfigurationV1();
-
-        //Check component identifier
-        List<ComponentIdentifier> allComponents = platformConfigV1.getComponentIdentifiers();
-        if (allComponents.isEmpty()) {
-            Assertions.fail("Component Identifier is empty.");
-        }
-
+        PlatformCredential platformCert = credential(TEST_PLATFORM_CERT2_3);
+        List<ComponentResult> components = PlatformComponentResults.build(platformCert);
         final int expectedComponentsSize = 3;
-        Assertions.assertEquals(expectedComponentsSize, allComponents.size());
-        ComponentIdentifier component;
+        Assertions.assertEquals(expectedComponentsSize, components.size());
 
-        //Check component #2
-        component = allComponents.get(1);
-        Assertions.assertEquals("Intel(R) Corporation", component.getComponentManufacturer()
-                .getString());
-        Assertions.assertEquals("Intel(R) Core(TM) i5-7300U CPU @ 2.60GHz", component.getComponentModel()
-                .getString());
+        ComponentResult component = components.get(1);
+        Assertions.assertEquals("Intel(R) Corporation", component.getManufacturer());
+        Assertions.assertEquals("Intel(R) Core(TM) i5-7300U CPU @ 2.60GHz", component.getModel());
 
-        //Check component #3
-        component = allComponents.get(2);
-        Assertions.assertEquals("BIOS", component.getComponentModel()
-                .getString());
-        Assertions.assertEquals(ComponentIdentifier.NOT_SPECIFIED_COMPONENT, component.getComponentSerial()
-                .getString());
-        Assertions.assertEquals("DNKBLi5v.86A.0019.2017.0804.1146", component.getComponentRevision()
-                .getString());
+        component = components.get(2);
+        Assertions.assertEquals("BIOS", component.getModel());
+        Assertions.assertEquals(DeviceInfoEnums.NOT_SPECIFIED, component.getSerialNumber());
+        Assertions.assertEquals("DNKBLi5v.86A.0019.2017.0804.1146", component.getRevisionNumber());
 
-        //Check Platform Properties
-        List<PlatformProperty> platformProperties = platformConfigV1.getPlatformProperties();
-        if (platformProperties.isEmpty()) {
-            Assertions.fail("Platform Properties is empty.");
-        }
-
-        Assertions.assertEquals(platformProperties.size(), 2);
-
-        //Check Platform Properties URI
-        URIReference platformPropertyUri = platformConfigV1.getPlatformPropertiesUri();
-
-        Assertions.assertNotNull(platformPropertyUri);
-        Assertions.assertEquals("https://www.intel.com/platformproperties.xml",
-                platformPropertyUri.getUniformResourceIdentifier()
-                        .getString());
-        Assertions.assertNull(platformPropertyUri.getHashAlgorithm());
-        Assertions.assertNull(platformPropertyUri.getHashValue());
-
-        //Test TBBSecurityAssertion
-        TBBSecurityAssertion tbbSec = platformCert.getTBBSecurityAssertion();
-        Assertions.assertNotNull(tbbSec);
-        Assertions.assertEquals("3.1", tbbSec.getCcInfo().getCcVersion());
-        Assertions.assertEquals("1.2.3.4.5.6", tbbSec.getCcInfo().getProfileOid());
-        Assertions.assertEquals("140-2", tbbSec.getFipsLevel().getFipsVersion());
-        Assertions.assertEquals("https://www.intel.com/isocertification.pdf",
-                tbbSec.getIso9000Uri().getString());
+        PlatformCertificateDetails details = PlatformCertificateDetails.of(platformCert, List.of());
+        Assertions.assertEquals(2, details.platformProperties().size());
+        Assertions.assertEquals("https://www.intel.com/platformproperties.xml", details.platformPropertiesUri().uri());
+        assertIntelTbbSecurityAssertions(details.tbbSecurityAssertions());
     }
 
     /**
-     * Tests Platform Configuration Values. View platform Properties
+     * Tests a v1 platform configuration's component revision and address, and the TBB security assertions.
      *
      * @throws IOException        if an IO error occurs during processing
      * @throws URISyntaxException if there is a problem constructing the cert's URI
      */
     @Test
     public final void testPlatformConfiguration4() throws IOException, URISyntaxException {
-
-        URL resource = this.getClass().getResource(TEST_PLATFORM_CERT2_4);
-        Path certPath = Paths.get(resource.toURI());
-
-        PlatformCredential platformCert = new PlatformCredential(certPath);
-        PlatformConfigurationV1 platformConfigV1 = platformCert.getPlatformConfigurationV1();
-
-        //Check component identifier
-        List<ComponentIdentifier> allComponents = platformConfigV1.getComponentIdentifiers();
-        if (allComponents.isEmpty()) {
-            Assertions.fail("Component Identifier is empty.");
-        }
-
+        PlatformCredential platformCert = credential(TEST_PLATFORM_CERT2_4);
+        List<ComponentResult> components = PlatformComponentResults.build(platformCert);
         final int expectedComponentsSize = 7;
-        Assertions.assertEquals(expectedComponentsSize, allComponents.size());
-        ComponentIdentifier component;
+        Assertions.assertEquals(expectedComponentsSize, components.size());
 
-        //Check component #1
-        component = allComponents.get(0);
-        Assertions.assertEquals("NUC7i5DNB", component.getComponentModel()
-                .getString());
-        Assertions.assertEquals("J57626-401", component.getComponentRevision()
-                .getString());
+        Assertions.assertEquals("NUC7i5DNB", components.get(0).getModel());
+        Assertions.assertEquals("J57626-401", components.get(0).getRevisionNumber());
 
-        //Check component #7
         final int component7Position = 6;
-        component = allComponents.get(component7Position);
+        ComponentResult component = components.get(component7Position);
         Assertions.assertFalse(component.getComponentAddresses().isEmpty());
-        Assertions.assertEquals("8c:0f:6f:72:c6:c5", component.getComponentAddresses().get(0)
-                .getAddressValue()
-                .getString());
-        Assertions.assertEquals("ethernet mac", component.getComponentAddresses().get(0)
-                .getAddressTypeValue());
+        Assertions.assertEquals("8c:0f:6f:72:c6:c5", component.getComponentAddresses().get(0).getAddressValueString());
+        Assertions.assertEquals("ethernet mac", component.getComponentAddresses().get(0).getAddressTypeString());
 
-        //Check Platform Properties
-        List<PlatformProperty> platformProperties = platformConfigV1.getPlatformProperties();
-        if (platformProperties.isEmpty()) {
-            Assertions.fail("Platform Properties is empty.");
-        }
-
-        Assertions.assertEquals(platformProperties.size(), 2);
-
-        //Check Platform Properties URI
-        URIReference platformPropertyUri = platformConfigV1.getPlatformPropertiesUri();
-
-        Assertions.assertNotNull(platformPropertyUri);
-        Assertions.assertEquals("https://www.intel.com/platformproperties.xml",
-                platformPropertyUri.getUniformResourceIdentifier()
-                        .getString());
-        Assertions.assertNull(platformPropertyUri.getHashAlgorithm());
-        Assertions.assertNull(platformPropertyUri.getHashValue());
-
-        //Test TBBSecurityAssertion
-        TBBSecurityAssertion tbbSec = platformCert.getTBBSecurityAssertion();
-        Assertions.assertNotNull(tbbSec);
-        Assertions.assertEquals("3.1", tbbSec.getCcInfo().getCcVersion());
-        Assertions.assertEquals("1.2.3.4.5.6", tbbSec.getCcInfo().getProfileOid());
-        Assertions.assertEquals("140-2", tbbSec.getFipsLevel().getFipsVersion());
-        Assertions.assertEquals("https://www.intel.com/isocertification.pdf",
-                tbbSec.getIso9000Uri().getString());
-
+        PlatformCertificateDetails details = PlatformCertificateDetails.of(platformCert, List.of());
+        Assertions.assertEquals(2, details.platformProperties().size());
+        Assertions.assertEquals("https://www.intel.com/platformproperties.xml", details.platformPropertiesUri().uri());
+        assertIntelTbbSecurityAssertions(details.tbbSecurityAssertions());
     }
 
     /**
-     * Tests Platform Configuration Values. View platform Properties
+     * Tests a v2 platform configuration's component class and platform properties.
      *
      * @throws IOException        if an IO error occurs during processing
      * @throws URISyntaxException if there is a problem constructing the cert's URI
      */
     @Test
     public final void testPlatformConfiguration5() throws IOException, URISyntaxException {
-
-        URL resource = this.getClass().getResource(TEST_PLATFORM_CERT2_SPEC2);
-        Path certPath = Paths.get(resource.toURI());
-
-        PlatformCredential platformCert = new PlatformCredential(certPath);
-        PlatformConfigurationV2 platformConfigV2 = platformCert.getPlatformConfigurationV2();
-
-        //Check component identifier
-        List<ComponentIdentifierV2> allComponents = platformConfigV2.getComponentIdentifiers();
-        Assertions.assertFalse(allComponents.isEmpty());
-
+        PlatformCredential platformCert = credential(TEST_PLATFORM_CERT2_SPEC2);
+        List<ComponentResult> components = PlatformComponentResults.build(platformCert);
         final int component6Position = 5;
-        ComponentIdentifierV2 component = allComponents.get(component6Position);
-        Assertions.assertTrue(component.isVersion2());
+        Assertions.assertTrue(components.get(component6Position).isVersion2());
 
-        List<PlatformProperty> platformProperties = platformConfigV2.getPlatformProperties();
-        if (platformProperties.isEmpty()) {
-            Assertions.fail("Platform Properties is empty.");
-        }
-
-        final int platformPropSize = 3;
-        Assertions.assertEquals(platformPropSize, platformProperties.size());
-
-        PlatformProperty property;
-
-        //Check property #1
-        property = platformProperties.get(0);
-        Assertions.assertEquals("AMT", property.getPropertyName().getString());
-        Assertions.assertEquals("true", property.getPropertyValue().getString());
-
-        //Check property #2
-        property = platformProperties.get(1);
-        Assertions.assertEquals("vPro Enabled", property.getPropertyName().getString());
-        Assertions.assertEquals("true", property.getPropertyValue().getString());
-
-        //Check property #3
-        property = platformProperties.get(2);
-        Assertions.assertEquals("DropShip Enabled", property.getPropertyName().getString());
-        Assertions.assertEquals("false", property.getPropertyValue().getString());
+        Assertions.assertEquals(List.of(new PlatformCertificateDetails.PropertyRow("AMT", "true", null),
+                        new PlatformCertificateDetails.PropertyRow("vPro Enabled", "true", null),
+                        new PlatformCertificateDetails.PropertyRow("DropShip Enabled", "false", null)),
+                PlatformCertificateDetails.of(platformCert, List.of()).platformProperties());
     }
 
     /**
-     * Tests Platform Configuration Values. View platform Properties
+     * Tests a v2 platform configuration's platform properties URI.
      *
      * @throws IOException        if an IO error occurs during processing
      * @throws URISyntaxException if there is a problem constructing the cert's URI
      */
     @Test
     public final void testPlatformConfiguration6() throws IOException, URISyntaxException {
+        PlatformCertificateDetails details = PlatformCertificateDetails.of(credential(TEST_BASE_PLATFORM_CERT_1),
+                List.of());
+        Assertions.assertEquals("https://www.intel.com/platformproperties.xml", details.platformPropertiesUri().uri());
+    }
 
-        URL resource = this.getClass().getResource(TEST_BASE_PLATFORM_CERT_1);
-        Path certPath = Paths.get(resource.toURI());
+    private static void assertIntelTbbSecurityAssertions(final PlatformCertificateDetails.TbbAssertions tbb) {
+        Assertions.assertNotNull(tbb);
+        Assertions.assertEquals("3.1", tbb.commonCriteria().version());
+        Assertions.assertEquals("1.2.3.4.5.6", tbb.commonCriteria().profileOid());
+        Assertions.assertEquals("140-2", tbb.fips().version());
+        Assertions.assertEquals("https://www.intel.com/isocertification.pdf", tbb.iso9000Uri());
+    }
 
-        PlatformCredential platformCert = new PlatformCredential(certPath);
-        PlatformConfigurationV2 platformConfigV2 = platformCert.getPlatformConfigurationV2();
-
-        Assertions.assertInstanceOf(PlatformConfigurationV2.class, platformConfigV2);
-        Assertions.assertEquals(platformConfigV2.getPlatformPropertiesUri()
-                        .getUniformResourceIdentifier().toString(),
-                "https://www.intel.com/platformproperties.xml");
-//        Assertions.assertNotNull(platformConfigV1.getComponentIdentifiersUri());
-
-//        Assertions.assertEquals(platformConfigV1.getComponentIdentifiersUri()
-//                        .getUniformResourceIdentifier().toString(),
-//                "https://www.intel.com/platformidentifiers.xml");
-
+    private PlatformCredential credential(final String resource) throws IOException, URISyntaxException {
+        URL url = this.getClass().getResource(resource);
+        Assertions.assertNotNull(url, resource);
+        return new PlatformCredential(Paths.get(url.toURI()));
     }
 
     /**

@@ -51,7 +51,7 @@ import java.util.zip.ZipOutputStream;
 @RequestMapping("/HIRS_AttestationCAPortal/portal/certificate-request/platform-certificates")
 @Slf4j
 public class PlatformCertificatePageController extends PageController<NoPageParams> {
-    private static final int SUPPORTED_TCG_CREDENTIAL_MAJOR_VERSION = 1; // Currently do not support V2.X certificates
+    private static final int SUPPORTED_TCG_CREDENTIAL_MAJOR_VERSION = 2;
     private final CertificatePageService certificatePageService;
     private final PlatformCertificatePageService platformCertificatePageService;
 
@@ -125,10 +125,8 @@ public class PlatformCertificatePageController extends PageController<NoPagePara
 
         // loop all the platform certificates
         for (PlatformCredential pc : pcFilteredRecordsList) {
-            // find the EC using the PC's "holder serial number"
-            EndorsementCredential associatedEC = platformCertificatePageService
-                    .findEndorsementCertificateBySerialNumberAndIssuer(pc.getHolderSerialNumber(),
-                            pc.getIssuer());
+            // find the EC the PC is bound to
+            EndorsementCredential associatedEC = platformCertificatePageService.findBoundEndorsementCredential(pc);
 
             if (associatedEC != null) {
                 log.debug("EC ID for holder s/n {} = {}", pc.getHolderSerialNumber(), associatedEC.getId());
@@ -230,6 +228,13 @@ public class PlatformCertificatePageController extends PageController<NoPagePara
                             CertificateType.PLATFORM_CERTIFICATE,
                             file.getOriginalFilename(),
                             successMessages, errorMessages, parsedPlatformCertificate);
+                    List<String> specificationIssues = platformCertificatePageService.specificationIssues(
+                            parsedPlatformCertificate, file.getOriginalFilename());
+                    if (!specificationIssues.isEmpty()) {
+                        messages.addInfoMessage(String.format("Platform certificate (%s) does not conform to its "
+                                        + "Platform Certificate Profile, so platform validation will fail: %s",
+                                file.getOriginalFilename(), String.join(" ", specificationIssues)));
+                    }
                 }
             }
 

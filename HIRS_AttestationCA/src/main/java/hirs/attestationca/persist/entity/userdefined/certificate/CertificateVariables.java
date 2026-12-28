@@ -38,7 +38,7 @@ public final class CertificateVariables {
     /**
      * Maximum numeric precision allowed.
      */
-    public static final int MAX_NUMERIC_PRECISION = 49;
+    public static final int MAX_NUMERIC_PRECISION = 65;
 
     /**
      * Can store up to 160 bit values.

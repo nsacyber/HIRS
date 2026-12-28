@@ -76,6 +76,12 @@ public class CertificateTest extends AbstractUserdefinedEntityTest {
 
     private static final String INT_CA_CERT02 = "/certificates/fakestmtpmekint02.pem";
 
+    /**
+     * plat_cert2.pem's attribute certificate under a CERTIFICATE PEM label instead of ATTRIBUTE CERTIFICATE.
+     */
+    private static final String TEST_PLATFORM_CERT_CERTIFICATE_LABEL =
+            "/validation/platform_credentials/plat_cert2_certificate_label.pem";
+
     private static final String RDN_COMMA_SEPARATED =
             "CN=STM TPM EK Intermediate CA 02, O=STMicroelectronics NV, C=CH";
 
@@ -216,12 +222,12 @@ public class CertificateTest extends AbstractUserdefinedEntityTest {
                 Certificate.CertificateType.X509_CERTIFICATE,
                 getTestCertificate(
                         PlatformCredential.class,
-                        TEST_PLATFORM_CERT_3).getCertificateType());
+                        TEST_PLATFORM_CERT_7).getCertificateType());
         assertEquals(
                 Certificate.CertificateType.ATTRIBUTE_CERTIFICATE,
                 getTestCertificate(
                         PlatformCredential.class,
-                        TEST_PLATFORM_CERT_3).getCertificateType());
+                        TEST_PLATFORM_CERT_7).getCertificateType());
     }
 
     /**
@@ -233,26 +239,26 @@ public class CertificateTest extends AbstractUserdefinedEntityTest {
     @Test
     public void testImportPem() throws IOException {
         Certificate platformCredential = getTestCertificate(
-                PlatformCredential.class, TEST_PLATFORM_CERT_4
+                PlatformCredential.class, TEST_PLATFORM_CERT_7
         );
 
         assertEquals(
                 Certificate.CertificateType.ATTRIBUTE_CERTIFICATE,
                 platformCredential.getCertificateType());
         assertEquals(
-                "GETY421001GV",
+                "BQKP52840678",
                 ((PlatformCredential) platformCredential).getPlatformSerial()
         );
 
         platformCredential = getTestCertificate(
-                PlatformCredential.class, TEST_PLATFORM_CERT_5
+                PlatformCredential.class, TEST_PLATFORM_CERT_CERTIFICATE_LABEL
         );
 
         assertEquals(
                 Certificate.CertificateType.ATTRIBUTE_CERTIFICATE,
                 platformCredential.getCertificateType());
         assertEquals(
-                "GETY42100160",
+                "BQKP52840678",
                 ((PlatformCredential) platformCredential).getPlatformSerial()
         );
     }
@@ -305,12 +311,12 @@ public class CertificateTest extends AbstractUserdefinedEntityTest {
     @Test
     public void testX509AttributeCertificateParsing() throws IOException, URISyntaxException {
         final Certificate platformCert = getTestCertificate(PlatformCredential.class,
-                TEST_PLATFORM_CERT_3
+                TEST_PLATFORM_CERT_6
         );
 
         final X509AttributeCertificateHolder attrCertHolder = new X509AttributeCertificateHolder(
                 Files.readAllBytes(Paths.get(Objects.requireNonNull(this.getClass().getResource(
-                        TEST_PLATFORM_CERT_3)).toURI()))
+                        TEST_PLATFORM_CERT_6)).toURI()))
         );
 
         assertEquals(

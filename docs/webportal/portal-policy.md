@@ -53,6 +53,13 @@ a component identifier in a Platform Certificate.
 If Ignore PCIE VPD Attribute is selected, the ACA will ignore VPD (Vital Product Data) data when 
 validating Platform Certificate component identifiers that reference the PCIe-based Component Class Registry.
 
+#### **Allow Components Not Listed in the Platform Certificate**
+
+Every component listed in the Platform Certificate, after any Delta Platform Certificates are applied, must be
+found on the device. If Allow Components Not Listed in the Platform Certificate is selected, the device may also
+have components the Platform Certificate does not list, such as a drive added after manufacturing. If it is not
+selected, those components fail Platform Attribute Validation. The default is ‘Enabled’.
+
 ## **[Firmware Validation](../started/gs3-hirs-config.md/#configuration-with-the-firmware-check-enabled)**
 If Firmware Validation is selected, the ACA will validate firmware prior to issuing an Attestation Credential. 
 The TCG-defined artifacts necessary for this validation are:

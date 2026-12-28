@@ -51,6 +51,14 @@ public interface EndorsementCertificateRepository extends JpaRepository<Endorsem
     EndorsementCredential findBySerialNumberAndIssuer(BigInteger serialNumber, String issuer);
 
     /**
+     * Query that retrieves the endorsement credentials with the given serial number.
+     *
+     * @param serialNumber serial number
+     * @return the endorsement credentials with that serial number
+     */
+    List<EndorsementCredential> findBySerialNumber(BigInteger serialNumber);
+
+    /**
      * Query that retrieves a list of {@link EndorsementCredential} objects using the provided device id.
      *
      * @param deviceId uuid representation of the device id

@@ -1,7 +1,9 @@
 package hirs.utils.rim.unsignedRim.cbor.ietfCoswid;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import lombok.NoArgsConstructor;
 
 import java.io.ByteArrayInputStream;
@@ -27,7 +29,7 @@ public class CoswidConfig extends Coswid {
         try {
             String errMsg = "";
             // Create an ObjectMapper instance
-            ObjectMapper mapper = new ObjectMapper();
+            ObjectMapper mapper = JsonMapper.builder().build();
             // Read the JSON file
             File jsonFile = new File(filename);
             byte[] data = Files.readAllBytes(jsonFile.toPath());
@@ -41,7 +43,7 @@ public class CoswidConfig extends Coswid {
                 throw new RuntimeException(errMsg);
             }
             init(rootNode);
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw new RuntimeException("Error processing Coswid RIM configuration file named "
                     + filename + ": " + e.getMessage(), e);
         }
@@ -54,35 +56,35 @@ public class CoswidConfig extends Coswid {
      * @param initNode initial node
      */
     protected void init(final JsonNode initNode) {
-        lang = rootNode.path(CoswidItems.LANG_STR).asText();
-        softwareName = rootNode.path(CoswidItems.SOFTWARE_NAME_STR).asText();
-        softwareVersion = rootNode.path(CoswidItems.SOFTWARE_VERSION_STR).asText();
-        tagId = rootNode.path(CoswidItems.TAG_ID_STR).asText();
-        tagVersion = rootNode.path(CoswidItems.TAG_VERSION_STR).asText();
+        lang = rootNode.path(CoswidItems.LANG_STR).asString("");
+        softwareName = rootNode.path(CoswidItems.SOFTWARE_NAME_STR).asString("");
+        softwareVersion = rootNode.path(CoswidItems.SOFTWARE_VERSION_STR).asString("");
+        tagId = rootNode.path(CoswidItems.TAG_ID_STR).asString("");
+        tagVersion = rootNode.path(CoswidItems.TAG_VERSION_STR).asString("");
         patch = rootNode.path(CoswidItems.PATCH_STR).asBoolean();
         supplemental = rootNode.path(CoswidItems.SUPPLEMENTAL_STR).asBoolean();
         corpus = rootNode.path(CoswidItems.CORPUS_STR).asBoolean();
-        entityName = rootNode.path(CoswidItems.ENTITY_STR).path(CoswidItems.ENTITY_NAME_STR).asText();
-        regId = rootNode.path(CoswidItems.ENTITY_STR).path(CoswidItems.REG_ID_STR).asText();
-        role = rootNode.path(CoswidItems.ENTITY_STR).path(CoswidItems.ROLE_STR).asText();
-        thumbprint = rootNode.path(CoswidItems.ENTITY_STR).path(CoswidItems.THUMBPRINT_STR).asText();
+        entityName = rootNode.path(CoswidItems.ENTITY_STR).path(CoswidItems.ENTITY_NAME_STR).asString("");
+        regId = rootNode.path(CoswidItems.ENTITY_STR).path(CoswidItems.REG_ID_STR).asString("");
+        role = rootNode.path(CoswidItems.ENTITY_STR).path(CoswidItems.ROLE_STR).asString("");
+        thumbprint = rootNode.path(CoswidItems.ENTITY_STR).path(CoswidItems.THUMBPRINT_STR).asString("");
         // Link fields
-        href = rootNode.path(CoswidItems.LINK_STR).path(CoswidItems.HREF_STR).asText();
-        rel = rootNode.path(CoswidItems.LINK_STR).path(CoswidItems.REL_STR).asText();
+        href = rootNode.path(CoswidItems.LINK_STR).path(CoswidItems.HREF_STR).asString("");
+        rel = rootNode.path(CoswidItems.LINK_STR).path(CoswidItems.REL_STR).asString("");
         // Meta fields
         colloquialVersion = rootNode.path(CoswidItems.SOFTWARE_META_STR)
-                .path(CoswidItems.COLLOQUIAL_VERSION_STR).asText();
-        edition = rootNode.path(CoswidItems.SOFTWARE_META_STR).path(CoswidItems.EDITION_STR).asText();
-        revision = rootNode.path(CoswidItems.SOFTWARE_META_STR).path(CoswidItems.REVISION_STR).asText();
-        product = rootNode.path(CoswidItems.SOFTWARE_META_STR).path(CoswidItems.PRODUCT_STR).asText();
+                .path(CoswidItems.COLLOQUIAL_VERSION_STR).asString("");
+        edition = rootNode.path(CoswidItems.SOFTWARE_META_STR).path(CoswidItems.EDITION_STR).asString("");
+        revision = rootNode.path(CoswidItems.SOFTWARE_META_STR).path(CoswidItems.REVISION_STR).asString("");
+        product = rootNode.path(CoswidItems.SOFTWARE_META_STR).path(CoswidItems.PRODUCT_STR).asString("");
         // Coswid defined attributes
         description = rootNode.path(CoswidItems.SOFTWARE_META_STR)
-                .path(CoswidItems.DESCRIPTION_STR).asText();
+                .path(CoswidItems.DESCRIPTION_STR).asString("");
         persistentId = rootNode.path(CoswidItems.SOFTWARE_META_STR)
-                .path(CoswidItems.PERSISTENT_ID_STR).asText();
+                .path(CoswidItems.PERSISTENT_ID_STR).asString("");
         productFamily = rootNode.path(CoswidItems.SOFTWARE_META_STR)
-                .path(CoswidItems.PRODUCT_FAMILY_STR).asText();
-        summary = rootNode.path(CoswidItems.SOFTWARE_META_STR).path(CoswidItems.SUMMARY_STR).asText();
+                .path(CoswidItems.PRODUCT_FAMILY_STR).asString("");
+        summary = rootNode.path(CoswidItems.SOFTWARE_META_STR).path(CoswidItems.SUMMARY_STR).asString("");
         // Payload is a complex structure with a variable number of entries
         payloadNode = rootNode.path(CoswidItems.PAYLOAD_STR);
     }

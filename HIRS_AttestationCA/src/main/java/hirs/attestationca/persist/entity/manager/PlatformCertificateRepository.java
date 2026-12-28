@@ -46,4 +46,5 @@ public interface PlatformCertificateRepository extends JpaRepository<PlatformCre
      * @return a list of {@link PlatformCredential} objects
      */
     List<PlatformCredential> findByDeviceId(UUID deviceId);
+
 }

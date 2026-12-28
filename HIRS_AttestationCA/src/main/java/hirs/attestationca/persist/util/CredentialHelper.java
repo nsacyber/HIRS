@@ -9,7 +9,6 @@ import org.bouncycastle.util.encoders.Base64;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -127,30 +126,6 @@ public final class CredentialHelper {
             return null;
         }
         return pemFile.substring(beginIndex, endIndex);
-    }
-
-    /**
-     * Isolates the attribute certificate block from PEM content.
-     *
-     * @param certificateBytes the raw contents of a certificate file
-     * @return only the first attribute certificate PEM block (header through footer) if the
-     * content is PEM containing one; otherwise the original bytes unchanged
-     */
-    public static byte[] isolateAttributeCertificatePem(final byte[] certificateBytes) {
-        if (certificateBytes == null) {
-            return null;
-        }
-        String possiblePem = new String(certificateBytes, StandardCharsets.UTF_8);
-        int beginIndex = possiblePem.indexOf(CertificateVariables.PEM_ATTRIBUTE_HEADER);
-        if (beginIndex < 0) {
-            return certificateBytes;
-        }
-        int endIndex = possiblePem.indexOf(CertificateVariables.PEM_ATTRIBUTE_FOOTER, beginIndex);
-        if (endIndex < 0) {
-            return certificateBytes;
-        }
-        endIndex += CertificateVariables.PEM_ATTRIBUTE_FOOTER.length();
-        return possiblePem.substring(beginIndex, endIndex).getBytes(StandardCharsets.UTF_8);
     }
 
     /**

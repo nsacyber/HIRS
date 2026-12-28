@@ -120,6 +120,27 @@ public interface CertificateRepository extends JpaRepository<Certificate, UUID> 
     List<PlatformCredential> getByHolderSerialNumber(BigInteger holderSerialNumber);
 
     /**
+     * Query that retrieves the endorsement credentials with the given serial number. Certificates from different
+     * issuers may share one.
+     *
+     * @param serialNumber serial number
+     * @return the endorsement credentials with that serial number
+     */
+    @Query(value = "SELECT * FROM Certificate where serialNumber = ?1 AND DTYPE = 'EndorsementCredential'",
+            nativeQuery = true)
+    List<EndorsementCredential> getEcsBySerialNumber(BigInteger serialNumber);
+
+    /**
+     * Query that retrieves the platform credentials whose cryptographicAnchors attribute or Targeting Information
+     * extension references EK certificates.
+     *
+     * @return the platform credentials
+     */
+    @Query(value = "SELECT * FROM Certificate where referencesEndorsementCredentials = true "
+            + "AND DTYPE = 'PlatformCredential'", nativeQuery = true)
+    List<PlatformCredential> getPcReferencingEndorsementCredentials();
+
+    /**
      * Query that retrieves a {@link Certificate} object using the provided certificate hash and dtype.
      *
      * @param certificateHash integer certificate hash

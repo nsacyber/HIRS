@@ -1,5 +1,6 @@
 package hirs.utils.rim.unsignedRim.cbor.tcgCompRimCoswid;
 
+import tools.jackson.core.JacksonException;
 import hirs.utils.rim.unsignedRim.cbor.ietfCoswid.CoswidBuilder;
 
 import java.io.ByteArrayOutputStream;
@@ -67,7 +68,7 @@ public class TcgCompRimCoswidBuilder extends CoswidBuilder {
     @Override
     protected void writeSoftwareMetaExtensions(final ByteArrayOutputStream out) {
         try {
-            cborGen.writeFieldId(TcgCompRimCoswid.CRIM_TCG_COMPONENT_RIM_SW_META_INT);
+            cborGen.writePropertyId(TcgCompRimCoswid.CRIM_TCG_COMPONENT_RIM_SW_META_INT);
             cborGen.writeStartObject();
             addStringAttribute(tcRim.getCrimBindingSpec(),
                     TcgCompRimCoswid.CRIM_BINDING_SPEC_INT, out);
@@ -80,7 +81,7 @@ public class TcgCompRimCoswidBuilder extends CoswidBuilder {
             addStringAttribute(tcRim.getCrimComponentManufacturerId(),
                     TcgCompRimCoswid.CRIM_COMPONENT_MANUFACTURER_ID_INT, out);
             cborGen.writeEndObject();
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException(e);
         }
     }

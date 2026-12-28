@@ -43,12 +43,12 @@
     ],
     "PROPERTIES": [
         {
-            "NAME": "uname -r",
-            "VALUE": "4.14.252-195.483.amzn2.x86_64"
+            "PROPERTYNAME": "uname -r",
+            "PROPERTYVALUE": "4.14.252-195.483.amzn2.x86_64"
         },
         {
-            "NAME": "OS Release",
-            "VALUE": "CentOS Linux 7 (Core)"
+            "PROPERTYNAME": "OS Release",
+            "PROPERTYVALUE": "CentOS Linux 7 (Core)"
         }
     ]
 }

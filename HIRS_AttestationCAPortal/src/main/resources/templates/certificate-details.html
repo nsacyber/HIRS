@@ -855,7 +855,7 @@
                 </th:block> <!-- Close certificate of type 'endorsement' -->
 
                 <!-- If this is a certificate of type 'platform' -->
-                <th:block th:if="${#strings.equals(param.type, 'platform')}">
+                <th:block th:if="${#strings.equals(param.type, 'platform')}" th:with="details=${initialData.get('details')}">
                     <!-- Platform Type -->
                     <th:block th:if="${not #strings.isEmpty(initialData.get('platformType'))}">
                         <div class="certrow">
@@ -870,17 +870,31 @@
                                     <th:block th:each="credential, loop : ${initialData.get('chainCertificates')}">
                                         <th:block
                                             th:if="${#strings.equals(initialData.get('certificateId'), credential.getId().toString())}">
-                                            [[${loop.index}]]&nbsp;
+                                            [[${loop.index}]] ([[${credential.getPlatformChainType()}]])&nbsp;
                                         </th:block>
                                         <th:block
                                             th:if="${not #strings.equals(initialData.get('certificateId'), credential.getId().toString())}">
                                             <a
                                                 th:href="@{/HIRS_AttestationCAPortal/portal/certificate-details?id={id}&type=platform(id=${credential.getId()})}">
-                                                [[${loop.index}]]
+                                                [[${loop.index}]] ([[${credential.getPlatformChainType()}]])
                                             </a>&nbsp;
                                         </th:block>
                                     </th:block>
                                 </span>
+                            </div>
+                        </div>
+                    </th:block>
+                    <th:block th:if="${details != null}">
+                        <!-- Certificate Kind and Profile -->
+                        <div class="certrow">
+                            <div class="col-md-1 col-md-offset-1"><span class="colHeader">Certificate Kind</span></div>
+                            <div class="col col-md-8 vertical" id="certificateKind">[[${details.certificateKind()}]]</div>
+                        </div>
+                        <div class="certrow">
+                            <div class="col-md-1 col-md-offset-1"><span class="colHeader">Platform Certificate Profile</span></div>
+                            <div class="col col-md-8" id="profileVersion">
+                                <div th:if="${details.profileVersion() != null}">Version:&nbsp;<span>[[${details.profileVersion()}]]</span></div>
+                                <div th:if="${details.credentialSpecification() != null}">TCG Credential Specification:&nbsp;<span>[[${details.credentialSpecification()}]]</span></div>
                             </div>
                         </div>
                     </th:block>
@@ -898,326 +912,283 @@
                     <div class="certrow">
                         <div class="col-md-1 col-md-offset-1"><span class="colHeader">Holder</span></div>
                         <div class="col col-md-8" id="holder">
-                            <th:block th:if="${not #strings.isEmpty(initialData.get('holderIssuer'))}">
-                                <div>Holder Certificate Issuer:&nbsp;<span>[[${initialData.get('holderIssuer')}]]</span>
+                            <th:block th:if="${initialData.get('publicKeyCertificate')}">
+                                <div>None (public key certificate). Cryptographic Anchors:&nbsp;
+                                    <a th:if="${not #strings.isEmpty(initialData.get('holderId'))}"
+                                        th:href="@{/HIRS_AttestationCAPortal/portal/certificate-details?id={id}&type=endorsement(id=${initialData.get('holderId')})}">
+                                        Endorsement Credential</a>
+                                    <span th:if="${#strings.isEmpty(initialData.get('holderId'))}">no referenced
+                                        Endorsement Credential in the ACA</span>
                                 </div>
                             </th:block>
-                            <div id="certificateid">
-                                <div>Holder Certificate Serial Number:&nbsp;
-                                    <th:block th:if="${not #strings.isEmpty(initialData.get('holderId'))}">
-                                        <span>
-                                            <th:block
-                                                th:if="${not #strings.isEmpty(initialData.get('platformType')) and #strings.equals(initialData.get('platformType'), 'Delta')}">
-                                                <a
-                                                    th:href="@{/HIRS_AttestationCAPortal/portal/certificate-details?id={id}&type=platform(id=${initialData.get('holderId')})}">
-                                                    [[${initialData.get('holderSerialNumber')}]]
-                                                </a>
-                                            </th:block>
-                                            <th:block
-                                                th:if="${#strings.isEmpty(initialData.get('platformType')) or not #strings.equals(initialData.get('platformType'), 'Delta')}">
-                                                <a
-                                                    th:href="@{/HIRS_AttestationCAPortal/portal/certificate-details?id={id}&type=endorsement(id=${initialData.get('holderId')})}">
-                                                    [[${initialData.get('holderSerialNumber')}]]
-                                                </a>
-                                            </th:block>
-                                        </span>
-                                    </th:block>
-                                    <th:block th:if="${#strings.isEmpty(initialData.get('holderId'))}">
-                                        <span>[[${initialData.get('holderSerialNumber')}]]</span>
-                                    </th:block>
+                            <th:block th:unless="${initialData.get('publicKeyCertificate')}">
+                                <th:block th:if="${not #strings.isEmpty(initialData.get('holderIssuer'))}">
+                                    <div>Holder Certificate Issuer:&nbsp;<span>[[${initialData.get('holderIssuer')}]]</span>
+                                    </div>
+                                </th:block>
+                                <div id="certificateid">
+                                    <div>Holder Certificate Serial Number:&nbsp;
+                                        <th:block th:if="${not #strings.isEmpty(initialData.get('holderId'))}">
+                                            <a th:if="${#strings.equals(initialData.get('holderType'), 'platform')}"
+                                                th:href="@{/HIRS_AttestationCAPortal/portal/certificate-details?id={id}&type=platform(id=${initialData.get('holderId')})}">
+                                                [[${initialData.get('holderSerialNumber')}]]
+                                            </a>
+                                            <a th:unless="${#strings.equals(initialData.get('holderType'), 'platform')}"
+                                                th:href="@{/HIRS_AttestationCAPortal/portal/certificate-details?id={id}&type=endorsement(id=${initialData.get('holderId')})}">
+                                                [[${initialData.get('holderSerialNumber')}]]
+                                            </a>
+                                        </th:block>
+                                        <th:block th:if="${#strings.isEmpty(initialData.get('holderId'))}">
+                                            <span>[[${initialData.get('holderSerialNumber')}]]</span>
+                                        </th:block>
+                                    </div>
                                 </div>
+                            </th:block>
+                        </div>
+                    </div>
+                    <th:block th:if="${details != null}">
+                    <th:block th:if="${not #lists.isEmpty(details.previousCertificates())}">
+                    <div class="certrow">
+                        <div class="col-md-1 col-md-offset-1"><span class="colHeader">Previous Platform Certificates</span></div>
+                        <div class="col col-md-8" id="previousCertificates">
+                            <div th:each="previous : ${details.previousCertificates()}">
+                                <span class="fieldHeader">[[${previous.type()}]]:</span>
+                                <a th:if="${previous.id() != null}"
+                                    th:href="@{/HIRS_AttestationCAPortal/portal/certificate-details?id={id}&type=platform(id=${previous.id()})}">[[${previous.identifier()}]]</a>
+                                <span th:if="${previous.id() == null}">[[${previous.identifier()}]] (not in the ACA)</span>
                             </div>
                         </div>
                     </div>
-                    <!-- System Platform Information -->
+                    </th:block>
                     <div class="certrow">
-                        <div class="col-md-1 col-md-offset-1"><span class="colHeader">System Platform Information</span>
-                        </div>
+                        <div class="col-md-1 col-md-offset-1"><span class="colHeader">System Platform Information</span></div>
                         <div class="col col-md-8" id="subjectAltName">
-                            <div id="manufacturer">
-                                Manufacturer:&nbsp;<span>[[${initialData.get('manufacturer')}]]</span></div>
-                            <div id="model">Model:&nbsp;<span>[[${initialData.get('model')}]]</span></div>
-                            <div id="version">Version:&nbsp;<span>[[${initialData.get('version')}]]</span></div>
-                            <div id="serial">Serial Number:&nbsp;<span>[[${initialData.get('platformSerial')}]]</span>
+                            <div th:each="identifier : ${details.platformIdentity()}">
+                                [[${identifier.name()}]]:&nbsp;<span>[[${identifier.value()}]]</span>
                             </div>
                         </div>
                     </div>
-                    <!-- TCG Platform Specification -->
-                    <div class="certrow">
-                        <div class="col-md-1 col-md-offset-1"><span class="colHeader">TCG Platform Specification
-                                Version</span></div>
-                        <div class="col col-md-8 vertical" id="majorVersion">
-                            [[${initialData.get('majorVersion')}]].[[${initialData.get('minorVersion')}]].[[${initialData.get('revisionLevel')}]]
-                        </div>
-                    </div>
-                    <!-- Platform Class -->
-                    <div class="certrow">
-                        <div class="col-md-1 col-md-offset-1"><span class="colHeader">Platform Class</span></div>
-                        <div class="col col-md-8 vertical" id="platformClass">[[${initialData.get('platformClass')}]]
-                        </div>
-                    </div>
-                    <!-- TBB Security Assertion -->
-                    <th:block th:if="${not #strings.isEmpty(initialData.get('tbbSecurityAssertion'))}">
+                    </th:block>
+                    <th:block th:if="${details != null}">
+                    <!-- TCG Platform Specification and Platform Class, when the certificate states them -->
+                    <th:block th:if="${details.platformSpecification() != null}">
                         <div class="certrow">
-                            <div class="col-md-1 col-md-offset-1"><span class="colHeader">TBB Security Assertion</span>
+                            <div class="col-md-1 col-md-offset-1"><span class="colHeader">TCG Platform Specification
+                                    Version</span></div>
+                            <div class="col col-md-8 vertical" id="majorVersion">[[${details.platformSpecification()}]]</div>
+                        </div>
+                        <div class="certrow">
+                            <div class="col-md-1 col-md-offset-1"><span class="colHeader">Platform Class</span></div>
+                            <div class="col col-md-8 vertical" id="platformClass">[[${initialData.get('platformClass')}]]
                             </div>
-                            <div class="col col-md-8" id="tbbsecurity">
-                                <div class="tbbsecurityLine">
+                        </div>
+                    </th:block>
+                    <!-- TBB Security Assertions (version 1.1 attribute or version 2.x traits) -->
+                    <th:block th:if="${details.tbbSecurityAssertions() != null}" th:with="tbb=${details.tbbSecurityAssertions()}">
+                    <div class="certrow">
+                        <div class="col-md-1 col-md-offset-1"><span class="colHeader">TBB Security Assertion</span></div>
+                        <div class="col col-md-8" id="tbbsecurity">
+                                <div class="tbbsecurityLine" th:if="${tbb.version() != null}">
                                     <span class="fieldHeader">Version:</span>
-                                    <span class="fieldValue">
-                                        <!-- per spec, version is 1 more than encoded value -->
-                                        [[${initialData.get('tbbSecurityAssertion').getVersion().getValue() + 1}]]
-                                    </span>
+                                    <span class="fieldValue">[[${tbb.version()}]]</span>
+                                </div>
+                                <div class="tbbsecurityLine" th:if="${tbb.rtmType() != null}">
+                                    <span class="fieldHeader">RTM (Root of Trust of Measurement):</span>
+                                    <span class="fieldValue">[[${#strings.toUpperCase(tbb.rtmType())}]]</span>
+                                </div>
+                            <th:block th:if="${tbb.commonCriteria() != null}" th:with="cc=${tbb.commonCriteria()}">
+                                    <div class="accordion" id="tbbSecurityCcInfoAccordion">
+                                        <div class="accordion-item border rounded mb-2 overflow-hidden">
+                                            <h2 class="accordion-header">
+                                                <button aria-controls="ccinfocollapse" aria-expanded="false"
+                                                    class="accordion-button collapsed" data-bs-target="#ccinfocollapse"
+                                                    data-bs-toggle="collapse" type="button">
+                                                    Common Criteria Measures Information
+                                                </button>
+                                            </h2>
+                                            <div class="accordion-collapse collapse" data-bs-parent="#tbbSecurityCcInfoAccordion"
+                                                id="ccinfocollapse">
+                                                <div class="accordion-body">
+                                <div class="tbbsecurityLine" th:if="${cc.version() != null}">
+                                    <span class="fieldHeader">Version:</span>
+                                    <span class="fieldValue">[[${cc.version()}]]</span>
+                                </div>
+                                <div class="tbbsecurityLine" th:if="${cc.assuranceLevel() != null}">
+                                    <span class="fieldHeader">Assurance Level:</span>
+                                    <span class="fieldValue">[[${#strings.toUpperCase(cc.assuranceLevel())}]]</span>
+                                </div>
+                                <div class="tbbsecurityLine" th:if="${cc.evaluationStatus() != null}">
+                                    <span class="fieldHeader">Evaluation Status:</span>
+                                    <span class="fieldValue">[[${#strings.toUpperCase(cc.evaluationStatus())}]]</span>
                                 </div>
                                 <div class="tbbsecurityLine">
-                                    <th:block
-                                        th:if="${not #strings.isEmpty(initialData.get('tbbSecurityAssertion').getRtmType()) and not #strings.isEmpty(initialData.get('tbbSecurityAssertion').getRtmType().getValue())}">
-                                        <span class="fieldHeader">RTM (Root of Trust of Measurement):</span>
-                                        <span class="fieldValue">
-                                            [[${#strings.toUpperCase(initialData.get('tbbSecurityAssertion').getRtmType().getValue())}]]</span>
-                                    </th:block>
+                                    <span class="badge text-bg-success" th:if="${cc.plus()}">Plus</span>
+                                    <span class="badge bg-danger" th:unless="${cc.plus()}">Not Plus</span>
                                 </div>
-                                <!-- CCINFO -->
-                                <th:block
-                                    th:if="${not #strings.isEmpty(initialData.get('tbbSecurityAssertion').getCcInfo())}">
-                                    <th:block th:with="ccinfo=${initialData.get('tbbSecurityAssertion').getCcInfo()}">
-                                        <div class="accordion" id="tbbSecurityCcInfoAccordion">
-                                            <div class="accordion-item border rounded mb-2 overflow-hidden">
-                                                <h2 class="accordion-header" id="headingOne">
-                                                    <button aria-controls="ccinfocollapse" aria-expanded="false"
-                                                        class="accordion-button collapsed"
-                                                        data-bs-target="#ccinfocollapse" data-bs-toggle="collapse"
-                                                        type="button">
-                                                        Common Criteria Measures Information
-                                                    </button>
-                                                </h2>
-                                                <div aria-labelledby="headingOne" class="accordion-collapse collapse"
-                                                    data-bs-parent="#tbbSecurityCcInfoAccordion" id="ccinfocollapse">
-                                                    <div class="accordion-body">
-                                                        <div class="certrow" id="ccinfo">
-                                                            <div class="tbbsecurityLine">
-                                                                <span class="fieldHeader">Version:</span>
-                                                                <span
-                                                                    class="fieldValue">[[${ccinfo.getCcVersion()}]]</span>
-                                                            </div>
-                                                            <div class="tbbsecurityLine">
-                                                                <span class="fieldHeader">Assurance Level:</span>
-                                                                <span
-                                                                    class="fieldValue">[[${#strings.toUpperCase(ccinfo.getAssuranceLevel().getValue())}]]</span>
-                                                            </div>
-                                                            <div class="tbbsecurityLine">
-                                                                <span class="fieldHeader">Evaluation Status:</span>
-                                                                <span
-                                                                    class="fieldValue">[[${#strings.toUpperCase(ccinfo.getEvaluationStatus().getValue())}]]</span>
-                                                            </div>
-                                                            <div class="tbbsecurityLine">
-                                                                <th:block th:if="${ccinfo.ccPlus}">
-                                                                    <span class="badge text-bg-success">Plus</span>
-                                                                </th:block>
-                                                                <th:block th:unless="${ccinfo.ccPlus}">
-                                                                    <span class="badge bg-danger">Not Plus</span>
-                                                                </th:block>
-                                                            </div>
-                                                            <div class="tbbsecurityLine">
-                                                                <span class="fieldHeader">Strength of Function:</span>
-                                                                <span
-                                                                    class="fieldValue">[[${#strings.toUpperCase(ccinfo.getStrengthOfFunction().getValue())}]]</span>
-                                                            </div>
-                                                            <th:block
-                                                                th:if="${not #strings.isEmpty(ccinfo.getProfileOid())}">
-                                                                <div class="tbbsecurityLine">
-                                                                    <span class="fieldHeader">Profile OID:</span>
-                                                                    <span
-                                                                        class="fieldValue">[[${ccinfo.getProfileOid()}]]</span>
-                                                                </div>
-                                                            </th:block>
-                                                            <th:block
-                                                                th:if="${not #strings.isEmpty(ccinfo.getProfileUri())}">
-                                                                <div class="tbbsecurityLine">
-                                                                    <span class="fieldHeader">Profile URI:</span>
-                                                                    <span class="fieldValue">
-                                                                        <a th:href="@{${ccinfo.getProfileUri()}}">
-                                                                            [[${ccinfo.getProfileUri()}]]
-                                                                        </a>
-                                                                    </span>
-                                                                </div>
-                                                                <th:block
-                                                                    th:if="${not #strings.isEmpty(ccinfo.getProfileAlgOid())}">
-                                                                    <div class="tbbsecurityLine">
-                                                                        <span class="fieldHeader">Profile Hash
-                                                                            Algorithm:</span>
-                                                                        <span
-                                                                            class="fieldValue">[[${ccinfo.getProfileAlgOid()}]]</span>
-                                                                    </div>
-                                                                </th:block>
-                                                                <th:block
-                                                                    th:if="${not #strings.isEmpty(ccinfo.getProfileHashValue())}">
-                                                                    <div class="tbbsecurityLine">
-                                                                        <span class="fieldHeader">Profile Hash
-                                                                            Value:</span>
-                                                                        <span
-                                                                            class="fieldValue">[[${ccinfo.getProfileHashValue()}]]</span>
-                                                                    </div>
-                                                                </th:block>
-                                                            </th:block>
-                                                            <th:block
-                                                                th:if="${not #strings.isEmpty(ccinfo.getTargetOid())}">
-                                                                <div class="tbbsecurityLine">
-                                                                    <span class="fieldHeader">Target OID:</span>
-                                                                    <span
-                                                                        class="fieldValue">[[${ccinfo.getTargetOid()}]]</span>
-                                                                </div>
-                                                            </th:block>
-                                                            <th:block
-                                                                th:if="${not #strings.isEmpty(ccinfo.getTargetUri())}">
-                                                                <div class="tbbsecurityLine">
-                                                                    <span class="fieldHeader">Target URI:</span>
-                                                                    <span class="fieldValue">
-                                                                        <a th:href="@{${ccinfo.getTargetUri()}}">
-                                                                            [[${ccinfo.getTargetUri()}]]
-                                                                        </a>
-                                                                    </span>
-                                                                </div>
-                                                                <th:block
-                                                                    th:if="${not #strings.isEmpty(ccinfo.getTargetAlgOid())}">
-                                                                    <div class="tbbsecurityLine">
-                                                                        <span class="fieldHeader">Target Hash
-                                                                            Algorithm:</span>
-                                                                        <span
-                                                                            class="fieldValue">[[${ccinfo.getTargetAlgOid()}]]</span>
-                                                                    </div>
-                                                                </th:block>
-                                                                <th:block
-                                                                    th:if="${not #strings.isEmpty(ccinfo.getTargetHashValue())}">
-                                                                    <div class="tbbsecurityLine">
-                                                                        <span class="fieldHeader">Target Hash
-                                                                            Value:</span>
-                                                                        <span
-                                                                            class="fieldValue">[[${ccinfo.getTargetHashValue()}]]</span>
-                                                                    </div>
-                                                                </th:block>
-                                                            </th:block>
-                                                        </div>
-                                                    </div> <!-- Close class="accordion-body" -->
-                                                </div> <!-- Close id="ccinfocollapse" class="accordion-collapse -->
-                                            </div> <!-- Close class="accordion-item" -->
-                                        </div> <!-- Close id="tbbSecurityCcInfoAccordion" class="accordion" -->
-                                    </th:block> <!-- Close with="ccinfo=... -->
-                                </th:block> <!-- Close CCINFO -->
-                                <!-- FIPS Level -->
-                                <th:block
-                                    th:if="${not #strings.isEmpty(initialData.get('tbbSecurityAssertion').getFipsLevel())}">
-                                    <th:block
-                                        th:with="fipslevel=${initialData.get('tbbSecurityAssertion').getFipsLevel()}">
-                                        <div class="accordion" id="tbbSecurityFipsAccordion">
-                                            <div class="accordion-item border rounded mb-2 overflow-hidden">
-                                                <h2 class="accordion-header" id="headingTwo">
-                                                    <button aria-controls="fipscollapse" aria-expanded="false"
-                                                        class="accordion-button collapsed"
-                                                        data-bs-target="#fipscollapse" data-bs-toggle="collapse"
-                                                        type="button">
-                                                        FIPS Level
-                                                    </button>
-                                                </h2>
-                                                <div aria-labelledby="headingTwo" class="accordion-collapse collapse"
-                                                    data-bs-parent="#tbbSecurityFipsAccordion" id="fipscollapse">
-                                                    <div class="accordion-body card-body">
-                                                        <div class="certrow" id="fipsLevel">
-                                                            <div class="tbbsecurityLine">
-                                                                <span class="fieldHeader">Version:</span>
-                                                                <span
-                                                                    class="fieldValue">[[${fipslevel.getFipsVersion()}]]</span>
-                                                            </div>
-                                                            <div class="tbbsecurityLine">
-                                                                <span class="fieldHeader">Level:</span>
-                                                                <span
-                                                                    class="fieldValue">[[${#strings.toUpperCase(fipslevel.getSecurityLevel().getValue())}]]</span>
-                                                            </div>
-                                                            <div class="tbbsecurityLine">
-                                                                <th:block th:if="${fipslevel.fipsPlus}">
-                                                                    <span class="badge text-bg-success">Plus</span>
-                                                                </th:block>
-                                                                <th:block th:unless="${fipslevel.fipsPlus}">
-                                                                    <span class="badge bg-danger">Not Plus</span>
-                                                                </th:block>
-                                                            </div>
+                                <div class="tbbsecurityLine" th:if="${cc.strengthOfFunction() != null}">
+                                    <span class="fieldHeader">Strength of Function:</span>
+                                    <span class="fieldValue">[[${#strings.toUpperCase(cc.strengthOfFunction())}]]</span>
+                                </div>
+                                <div class="tbbsecurityLine" th:if="${cc.profileOid() != null}">
+                                    <span class="fieldHeader">Profile OID:</span>
+                                    <span class="fieldValue">[[${cc.profileOid()}]]</span>
+                                </div>
+                                <th:block th:if="${cc.profileUri() != null}">
+                                    <div class="tbbsecurityLine">
+                                        <span class="fieldHeader">Profile URI:</span>
+                                        <span class="fieldValue"><a th:href="@{${cc.profileUri().uri()}}">[[${cc.profileUri().uri()}]]</a></span>
+                                    </div>
+                                    <div class="tbbsecurityLine" th:if="${cc.profileUri().hashAlgorithm() != null}">
+                                        <span class="fieldHeader">Hash Algorithm:</span>
+                                        <span class="fieldValue">[[${cc.profileUri().hashAlgorithm()}]]</span>
+                                    </div>
+                                    <div class="tbbsecurityLine" th:if="${cc.profileUri().hashValue() != null}">
+                                        <span class="fieldHeader">Hash Value:</span>
+                                        <span class="fieldValue" style="word-break: break-all">[[${cc.profileUri().hashValue()}]]</span>
+                                    </div>
+                                </th:block>
+                                <div class="tbbsecurityLine" th:if="${cc.targetOid() != null}">
+                                    <span class="fieldHeader">Target OID:</span>
+                                    <span class="fieldValue">[[${cc.targetOid()}]]</span>
+                                </div>
+                                <th:block th:if="${cc.targetUri() != null}">
+                                    <div class="tbbsecurityLine">
+                                        <span class="fieldHeader">Target URI:</span>
+                                        <span class="fieldValue"><a th:href="@{${cc.targetUri().uri()}}">[[${cc.targetUri().uri()}]]</a></span>
+                                    </div>
+                                    <div class="tbbsecurityLine" th:if="${cc.targetUri().hashAlgorithm() != null}">
+                                        <span class="fieldHeader">Hash Algorithm:</span>
+                                        <span class="fieldValue">[[${cc.targetUri().hashAlgorithm()}]]</span>
+                                    </div>
+                                    <div class="tbbsecurityLine" th:if="${cc.targetUri().hashValue() != null}">
+                                        <span class="fieldHeader">Hash Value:</span>
+                                        <span class="fieldValue" style="word-break: break-all">[[${cc.targetUri().hashValue()}]]</span>
+                                    </div>
+                                </th:block>
 
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div> <!-- Close id="tbbSecurityFipsAccordion" class="accordion" -->
-                                    </th:block> <!-- Close th:with="fipslevel= -->
-                                </th:block> <!-- Close FIPS Level -->
-                                <!-- ISO9000 isCertified and URI -->
-                                <div class="accordion" id="tbbsecurityIso9000Accordion">
-                                    <div class="accordion-item border rounded mb-2 overflow-hidden">
-                                        <h2 class="accordion-header" id="headingThree">
-                                            <button aria-controls="iso9000collapse" aria-expanded="false"
-                                                class="accordion-button collapsed" data-bs-target="#iso9000collapse"
-                                                data-bs-toggle="collapse" type="button">
-                                                ISO 9000
-                                            </button>
-                                        </h2>
-                                        <div aria-labelledby="headingThree" class="accordion-collapse collapse"
-                                            data-bs-parent="#tbbsecurityIso9000Accordion" id="iso9000collapse">
-                                            <div class="accordion-body card-body">
-                                                <div class="certrow" id="iso9000">
-                                                    <div class="tbbsecurityLine">
-                                                        <th:block
-                                                            th:if="${#strings.equals(#strings.toUpperCase(initialData.get('tbbSecurityAssertion').getIso9000Certified()), 'TRUE')}">
-                                                            <span class="badge text-bg-success">ISO 9000
-                                                                Certified</span>
-                                                        </th:block>
-                                                        <th:block
-                                                            th:if="${not #strings.equals(#strings.toUpperCase(initialData.get('tbbSecurityAssertion').getIso9000Certified()), 'TRUE')}">
-                                                            <span class="badge bg-danger">ISO 9000 Not Certified</span>
-                                                        </th:block>
-                                                    </div>
-                                                    <th:block
-                                                        th:if="${not #strings.isEmpty(initialData.get('tbbSecurityAssertion').getIso9000Uri())}">
-                                                        <div class="tbbsecurityLine">
-                                                            <span class="fieldHeader">URI:</span>
-                                                            <span class="fieldValue">
-                                                                <a
-                                                                    th:href="@{${initialData.get('tbbSecurityAssertion').getIso9000Uri()}}">
-                                                                    [[${initialData.get('tbbSecurityAssertion').getIso9000Uri()}]]
-                                                                </a>
-                                                            </span>
-                                                        </div>
-                                                    </th:block>
                                                 </div>
                                             </div>
                                         </div>
                                     </div>
-                                </div> <!-- Close id="tbbsecurityIso9000Accordion" class="accordion" -->
-                            </div> <!-- Close id="tbbsecurity" -->
-                        </div> <!-- Close row -->
-                    </th:block> <!-- Close TBB Security Assertion -->
-                    <!-- For PC 2.0 -->
+                            </th:block>
+                            <th:block th:if="${tbb.fips() != null}" th:with="fips=${tbb.fips()}">
+                                    <div class="accordion" id="tbbSecurityFipsAccordion">
+                                        <div class="accordion-item border rounded mb-2 overflow-hidden">
+                                            <h2 class="accordion-header">
+                                                <button aria-controls="fipscollapse" aria-expanded="false"
+                                                    class="accordion-button collapsed" data-bs-target="#fipscollapse"
+                                                    data-bs-toggle="collapse" type="button">
+                                                    FIPS Level
+                                                </button>
+                                            </h2>
+                                            <div class="accordion-collapse collapse" data-bs-parent="#tbbSecurityFipsAccordion"
+                                                id="fipscollapse">
+                                                <div class="accordion-body">
+                                <div class="tbbsecurityLine" th:if="${fips.version() != null}">
+                                    <span class="fieldHeader">Version:</span>
+                                    <span class="fieldValue">[[${fips.version()}]]</span>
+                                </div>
+                                <div class="tbbsecurityLine" th:if="${fips.level() != null}">
+                                    <span class="fieldHeader">Level:</span>
+                                    <span class="fieldValue">[[${#strings.toUpperCase(fips.level())}]]</span>
+                                </div>
+                                <div class="tbbsecurityLine">
+                                    <span class="badge text-bg-success" th:if="${fips.plus()}">Plus</span>
+                                    <span class="badge bg-danger" th:unless="${fips.plus()}">Not Plus</span>
+                                </div>
+
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                            </th:block>
+                                    <div class="accordion" id="tbbsecurityIso9000Accordion">
+                                        <div class="accordion-item border rounded mb-2 overflow-hidden">
+                                            <h2 class="accordion-header">
+                                                <button aria-controls="iso9000collapse" aria-expanded="false"
+                                                    class="accordion-button collapsed" data-bs-target="#iso9000collapse"
+                                                    data-bs-toggle="collapse" type="button">
+                                                    ISO 9000
+                                                </button>
+                                            </h2>
+                                            <div class="accordion-collapse collapse" data-bs-parent="#tbbsecurityIso9000Accordion"
+                                                id="iso9000collapse">
+                                                <div class="accordion-body">
+                                <div class="tbbsecurityLine">
+                                    <span class="badge text-bg-success" th:if="${tbb.iso9000Certified()}">ISO 9000 Certified</span>
+                                    <span class="badge bg-danger" th:unless="${tbb.iso9000Certified()}">ISO 9000 Not Certified</span>
+                                </div>
+                                <div class="tbbsecurityLine" th:if="${tbb.iso9000Uri() != null}">
+                                    <span class="fieldHeader">URI:</span>
+                                    <span class="fieldValue"><a th:href="@{${tbb.iso9000Uri()}}">[[${tbb.iso9000Uri()}]]</a></span>
+                                </div>
+
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                            <th:block th:if="${not #lists.isEmpty(tbb.otherTraits())}">
+                                    <div class="accordion" id="tbbOtherTraitsAccordion">
+                                        <div class="accordion-item border rounded mb-2 overflow-hidden">
+                                            <h2 class="accordion-header">
+                                                <button aria-controls="tbbothercollapse" aria-expanded="false"
+                                                    class="accordion-button collapsed" data-bs-target="#tbbothercollapse"
+                                                    data-bs-toggle="collapse" type="button">
+                                                    Other Assertions
+                                                </button>
+                                            </h2>
+                                            <div class="accordion-collapse collapse" data-bs-parent="#tbbOtherTraitsAccordion"
+                                                id="tbbothercollapse">
+                                                <div class="accordion-body">
+                                <table th:replace="~{fragments/trait-table :: traitTable(${tbb.otherTraits()})}"></table>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                            </th:block>
+                        </div>
+                    </div>
+                    </th:block>
+                    <th:block th:if="${not #lists.isEmpty(details.cryptographicAnchors())}">
+                    <div class="certrow">
+                        <div class="col-md-1 col-md-offset-1"><span class="colHeader">Cryptographic Anchors</span></div>
+                        <div class="col col-md-8" id="cryptographicAnchors">
+                            <table th:replace="~{fragments/trait-table :: traitTable(${details.cryptographicAnchors()})}"></table>
+                        </div>
+                    </div>
+                    </th:block>
+                    <th:block th:if="${not #lists.isEmpty(details.platformOwnership())}">
+                    <div class="certrow">
+                        <div class="col-md-1 col-md-offset-1"><span class="colHeader">Platform Ownership</span></div>
+                        <div class="col col-md-8" id="platformOwnership">
+                            <table th:replace="~{fragments/trait-table :: traitTable(${details.platformOwnership()})}"></table>
+                        </div>
+                    </div>
+                    </th:block>
+                    <th:block th:if="${not #lists.isEmpty(details.manufacturingAssertions())}">
+                    <div class="certrow">
+                        <div class="col-md-1 col-md-offset-1"><span class="colHeader">Manufacturing Assertions</span></div>
+                        <div class="col col-md-8" id="manufacturingAssertions">
+                            <table th:replace="~{fragments/trait-table :: traitTable(${details.manufacturingAssertions()})}"></table>
+                        </div>
+                    </div>
+                    </th:block>
                     <!-- Credential Type is TCG -->
                     <th:block th:if="${#strings.contains(initialData.get('credentialType'), 'TCG')}">
-                        <div class="certrow">
-                            <!-- TCG Platform Configuration -->
-                            <div class="col-md-1 col-md-offset-1"><span class="colHeader">TCG Platform
-                                    Configuration</span></div>
-                            <div class="col col-md-8" id="platformConfiguration">
-                                <!-- TCG Platform Configuration: Components-->
-                                <th:block th:if="${not #strings.isEmpty(initialData.get('componentResults'))}">
-                                    <!-- Component Identifier -->
+                    <div class="certrow">
+                        <div class="col-md-1 col-md-offset-1"><span class="colHeader">TCG Platform Configuration</span></div>
+                        <div class="col col-md-8" id="platformConfiguration">
+                                <th:block th:if="${not #lists.isEmpty(initialData.get('componentResults'))}">
                                     <div class="accordion" id="componentsAccordion">
                                         <div class="accordion-item border rounded mb-2 overflow-hidden">
-                                            <h2 class="accordion-header" id="headingOne">
+                                            <h2 class="accordion-header">
                                                 <button aria-controls="componentIdentifiercollapse" aria-expanded="true"
-                                                    class="accordion-button"
-                                                    data-bs-target="#componentIdentifiercollapse"
+                                                    class="accordion-button" data-bs-target="#componentIdentifiercollapse"
                                                     data-bs-toggle="collapse" type="button">
                                                     Components
                                                 </button>
                                             </h2>
-                                            <div aria-expanded="true" aria-labelledby="headingOne"
-                                                class="accordion-collapse collapse in show"
-                                                data-bs-parent="#platformConfiguration"
+                                            <div class="accordion-collapse collapse show" data-bs-parent="#componentsAccordion"
                                                 id="componentIdentifiercollapse">
                                                 <div class="accordion-body">
                                                     <div class="certrow" id="componentIdentifier">
@@ -1339,83 +1310,83 @@
                                                                                     Specified</span><br />
                                                                             </th:block>
                                                                         </th:block>
+                                                                        <th:block
+                                                                            th:with="traits=${initialData.get('componentTraits').get(component.getId().toString())}">
+                                                                            <details th:if="${traits != null and not #lists.isEmpty(traits)}">
+                                                                                <summary>All traits</summary>
+                                                                                <table th:replace="~{fragments/trait-table :: traitTable(${traits})}"></table>
+                                                                            </details>
+                                                                        </th:block>
                                                                     </div>
                                                                 </div>
                                                             </div>
                                                         </th:block>
                                                         <!-- Close loop through each element in 'componentResults')-->
-                                                    </div> <!-- Close id="componentIdentifier" -->
-                                                </div> <!-- Close class="accordion-body" -->
-                                            </div>
-                                            <!-- Close id="componentIdentifiercollapse" class="accordion-collapse -->
-                                        </div> <!-- Close class="accordion-item" -->
-                                    </div> <!-- Close id="componentsAccordion" class="accordion" -->
-                                </th:block> <!-- Close Component Results -->
-                                <th:block th:if="${not #strings.isEmpty(initialData.get('componentsIdentifierURI'))}">
-                                    <!-- Components Identifier URI -->
-                                    <div class="accordion" id="componentsIdUriAccordion">
-                                        <div class="accordion-item border rounded mb-2 overflow-hidden">
-                                            <h4 class="accordion-header" id="headingTwo">
-                                                <button aria-controls="componentIdentifierURIcollapse"
-                                                    aria-expanded="false" class="accordion-button collapsed"
-                                                    data-bs-target="#componentIdentifierURIcollapse"
-                                                    data-bs-toggle="collapse" type="button">
-                                                    Components Identifier URI
-                                                </button>
-                                            </h4>
-                                            <div aria-labelledby="headingTwo" class="accordion-collapse collapse"
-                                                data-bs-parent="#platformConfiguration"
-                                                id="componentIdentifierURIcollapse">
-                                                <div class="accordion-body">
-                                                    <div class="certrow" id="componentIdentifierURI">
-                                                        <span class="fieldHeader">URI:</span>
-                                                        <a
-                                                            th:href="@{${initialData.get('componentsIdentifierURI').getUniformResourceIdentifier()}}">
-                                                            [[${initialData.get('componentsIdentifierURI').getUniformResourceIdentifier()}]]
-                                                        </a>
-                                                        <th:block
-                                                            th:if="${not #strings.isEmpty(initialData.get('componentsIdentifierURI').getHashAlgorithm())}">
-                                                            <span class="fieldHeader">Hash Algorithm:</span>
-                                                            <span>[[${initialData.get('componentsIdentifierURI').getHashAlgorithm()}]]</span>
-                                                        </th:block>
-                                                        <th:block
-                                                            th:if="${not #strings.isEmpty(initialData.get('componentsIdentifierURI').getHashValue())}">
-                                                            <span class="fieldHeader">Hash Value:</span>
-                                                            <span>[[${initialData.get('componentsIdentifierURI').getHashValue()}]]</span>
-                                                        </th:block>
                                                     </div>
                                                 </div>
                                             </div>
                                         </div>
                                     </div>
                                 </th:block>
-                                <!-- TCG Platform Configuration: Platform Properties -->
-                                <th:block th:if="${not #strings.isEmpty(initialData.get('platformProperties'))}">
+                                <th:block th:if="${details.componentIdentifiersUri() != null}" th:with="uri=${details.componentIdentifiersUri()}">
+                                    <div class="accordion" id="componentsIdUriAccordion">
+                                        <div class="accordion-item border rounded mb-2 overflow-hidden">
+                                            <h2 class="accordion-header">
+                                                <button aria-controls="componentIdentifierURIcollapse" aria-expanded="false"
+                                                    class="accordion-button collapsed" data-bs-target="#componentIdentifierURIcollapse"
+                                                    data-bs-toggle="collapse" type="button">
+                                                    Components Identifier URI
+                                                </button>
+                                            </h2>
+                                            <div class="accordion-collapse collapse" data-bs-parent="#componentsIdUriAccordion"
+                                                id="componentIdentifierURIcollapse">
+                                                <div class="accordion-body">
+                                <th:block th:if="${uri != null}">
+                                    <div class="tbbsecurityLine">
+                                        <span class="fieldHeader">URI:</span>
+                                        <span class="fieldValue"><a th:href="@{${uri.uri()}}">[[${uri.uri()}]]</a></span>
+                                    </div>
+                                    <div class="tbbsecurityLine" th:if="${uri.hashAlgorithm() != null}">
+                                        <span class="fieldHeader">Hash Algorithm:</span>
+                                        <span class="fieldValue">[[${uri.hashAlgorithm()}]]</span>
+                                    </div>
+                                    <div class="tbbsecurityLine" th:if="${uri.hashValue() != null}">
+                                        <span class="fieldHeader">Hash Value:</span>
+                                        <span class="fieldValue" style="word-break: break-all">[[${uri.hashValue()}]]</span>
+                                    </div>
+                                </th:block>
+
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </th:block>
+                                <th:block th:if="${not #lists.isEmpty(details.platformProperties())}">
                                     <div class="accordion" id="platformPropertiesAccordion">
                                         <div class="accordion-item border rounded mb-2 overflow-hidden">
-                                            <h2 class="accordion-header" id="headingThree">
+                                            <h2 class="accordion-header">
                                                 <button aria-controls="platformPropertiescollapse" aria-expanded="false"
-                                                    class="accordion-button collapsed"
-                                                    data-bs-target="#platformPropertiescollapse"
+                                                    class="accordion-button collapsed" data-bs-target="#platformPropertiescollapse"
                                                     data-bs-toggle="collapse" type="button">
                                                     Platform Properties
                                                 </button>
                                             </h2>
-                                            <div aria-labelledby="headingThree" class="accordion-collapse collapse"
-                                                data-bs-parent="#platformConfiguration" id="platformPropertiescollapse">
+                                            <div class="accordion-collapse collapse" data-bs-parent="#platformPropertiesAccordion"
+                                                id="platformPropertiescollapse">
                                                 <div class="accordion-body">
                                                     <div class="certrow" id="platformProperties">
-                                                        <th:block
-                                                            th:each="property, loop : ${initialData.get('platformProperties')}">
+                                                        <th:block th:each="property, loop : ${details.platformProperties()}">
                                                             <div class="component col col-md-4">
                                                                 <div class="card">
                                                                     <div class="card-body">
                                                                         <span class="fieldHeader">Name:</span>
-                                                                        <span
-                                                                            class="fieldValue">[[${property.getPropertyName()}]]</span><br />
+                                                                        <span class="fieldValue">[[${property.name()}]]</span><br />
                                                                         <span class="fieldHeader">Value:</span>
-                                                                        <span class="fieldValue"
-                                                                            style="word-wrap: break-word">[[${property.getPropertyValue()}]]</span><br />
+                                                                        <span class="fieldValue" style="word-wrap: break-word">[[${property.value()}]]</span><br />
+                                                                        <th:block th:if="${property.status() != null}">
+                                                                            <span class="fieldHeader">Status:</span>
+                                                                            <span class="fieldValue" th:text="${#strings.capitalize(property.status())}"></span><br />
+                                                                        </th:block>
                                                                     </div>
                                                                 </div>
                                                             </div>
@@ -1426,47 +1397,76 @@
                                         </div>
                                     </div>
                                 </th:block>
-                                <th:block th:if="${not #strings.isEmpty(initialData.get('platformPropertiesURI'))}">
-                                    <!-- Platform Properties URI -->
+                                <th:block th:if="${details.platformPropertiesUri() != null}" th:with="uri=${details.platformPropertiesUri()}">
                                     <div class="accordion" id="platformPropertiesUriAccordion">
                                         <div class="accordion-item border rounded mb-2 overflow-hidden">
-                                            <h4 class="accordion-header" id="headingFour">
-                                                <button aria-controls="platformPropertiesURIcollapse"
-                                                    aria-expanded="false" class="accordion-button collapsed"
-                                                    data-bs-target="#platformPropertiesURIcollapse"
+                                            <h2 class="accordion-header">
+                                                <button aria-controls="platformPropertiesURIcollapse" aria-expanded="false"
+                                                    class="accordion-button collapsed" data-bs-target="#platformPropertiesURIcollapse"
                                                     data-bs-toggle="collapse" type="button">
                                                     Platform Properties URI
                                                 </button>
-                                            </h4>
-                                            <div aria-labelledby="headingFour" class="accordion-collapse collapse"
-                                                data-bs-parent="#platformConfiguration"
+                                            </h2>
+                                            <div class="accordion-collapse collapse" data-bs-parent="#platformPropertiesUriAccordion"
                                                 id="platformPropertiesURIcollapse">
                                                 <div class="accordion-body">
-                                                    <div class="certrow" id="platformPropertiesURI">
-                                                        <span class="fieldHeader">URI:</span>
-                                                        <a
-                                                            th:href="@{${initialData.get('platformPropertiesURI').getUniformResourceIdentifier()}}">
-                                                            [[${initialData.get('platformPropertiesURI').getUniformResourceIdentifier()}]]
-                                                        </a>
-                                                        <th:block
-                                                            th:if="${not #strings.isEmpty(initialData.get('platformPropertiesURI').getHashAlgorithm())}">
-                                                            <span class="fieldHeader">Hash Algorithm:</span>
-                                                            <span>[[${initialData.get('platformPropertiesURI').getHashAlgorithm()}]]</span>
-                                                        </th:block>
-                                                        <th:block
-                                                            th:if="${not #strings.isEmpty(initialData.get('platformPropertiesURI').getHashValue())}">
-                                                            <span class="fieldHeader">Hash Value:</span>
-                                                            <span>[[${initialData.get('platformPropertiesURI').getHashValue()}]]</span>
-                                                        </th:block>
-                                                    </div>
+                                <th:block th:if="${uri != null}">
+                                    <div class="tbbsecurityLine">
+                                        <span class="fieldHeader">URI:</span>
+                                        <span class="fieldValue"><a th:href="@{${uri.uri()}}">[[${uri.uri()}]]</a></span>
+                                    </div>
+                                    <div class="tbbsecurityLine" th:if="${uri.hashAlgorithm() != null}">
+                                        <span class="fieldHeader">Hash Algorithm:</span>
+                                        <span class="fieldValue">[[${uri.hashAlgorithm()}]]</span>
+                                    </div>
+                                    <div class="tbbsecurityLine" th:if="${uri.hashValue() != null}">
+                                        <span class="fieldHeader">Hash Value:</span>
+                                        <span class="fieldValue" style="word-break: break-all">[[${uri.hashValue()}]]</span>
+                                    </div>
+                                </th:block>
+
                                                 </div>
                                             </div>
                                         </div>
                                     </div>
                                 </th:block>
-                            </div> <!-- Close id="platformConfiguration" -->
-                        </div> <!-- Close row -->
+                                <th:block th:if="${details.platformConfigurationUri() != null}" th:with="uri=${details.platformConfigurationUri()}">
+                                    <div class="accordion" id="platformConfigUriAccordion">
+                                        <div class="accordion-item border rounded mb-2 overflow-hidden">
+                                            <h2 class="accordion-header">
+                                                <button aria-controls="platformConfigURIcollapse" aria-expanded="false"
+                                                    class="accordion-button collapsed" data-bs-target="#platformConfigURIcollapse"
+                                                    data-bs-toggle="collapse" type="button">
+                                                    Platform Configuration URI
+                                                </button>
+                                            </h2>
+                                            <div class="accordion-collapse collapse" data-bs-parent="#platformConfigUriAccordion"
+                                                id="platformConfigURIcollapse">
+                                                <div class="accordion-body">
+                                <th:block th:if="${uri != null}">
+                                    <div class="tbbsecurityLine">
+                                        <span class="fieldHeader">URI:</span>
+                                        <span class="fieldValue"><a th:href="@{${uri.uri()}}">[[${uri.uri()}]]</a></span>
+                                    </div>
+                                    <div class="tbbsecurityLine" th:if="${uri.hashAlgorithm() != null}">
+                                        <span class="fieldHeader">Hash Algorithm:</span>
+                                        <span class="fieldValue">[[${uri.hashAlgorithm()}]]</span>
+                                    </div>
+                                    <div class="tbbsecurityLine" th:if="${uri.hashValue() != null}">
+                                        <span class="fieldHeader">Hash Value:</span>
+                                        <span class="fieldValue" style="word-break: break-all">[[${uri.hashValue()}]]</span>
+                                    </div>
+                                </th:block>
+
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </th:block>
+                        </div>
+                    </div>
                     </th:block> <!-- Close Credential Type is TCG -->
+                    </th:block> <!-- Close details -->
                 </th:block> <!-- Close certificate of type 'platform' -->
 
                 <!-- If this is a certificate of type 'issued' -->

@@ -11,7 +11,6 @@ import hirs.attestationca.persist.entity.userdefined.PolicySettings;
 import hirs.attestationca.persist.entity.userdefined.SupplyChainValidationSummary;
 import hirs.attestationca.persist.entity.userdefined.certificate.EndorsementCredential;
 import hirs.attestationca.persist.entity.userdefined.certificate.PlatformCredential;
-import hirs.attestationca.persist.entity.userdefined.info.ComponentInfo;
 import hirs.attestationca.persist.entity.userdefined.report.DeviceInfoReport;
 import hirs.attestationca.persist.enums.AppraisalStatus;
 import hirs.attestationca.persist.provision.helper.ParsedTpmPublic;
@@ -277,7 +276,7 @@ public class IdentityClaimProcessorService {
 
         // Parse and store the device components
         DeviceInfoReport deviceInfo = Objects.requireNonNull(device.getDeviceInfo());
-        List<ComponentInfo> componentInfoList = deviceInfoProcessorService.processDeviceComponents(
+        deviceInfoProcessorService.processDeviceComponents(
                 deviceInfo.getNetworkInfo().getHostname(),
                 identityClaim.getPaccorOutput());
 
@@ -286,7 +285,7 @@ public class IdentityClaimProcessorService {
 
         // Perform supply chain validation
         SupplyChainValidationSummary summary = supplyChainValidationService.validateSupplyChain(
-                endorsementCredential, platformCredentials, device, componentInfoList);
+                endorsementCredential, platformCredentials, device, identityClaim.getPaccorOutput());
         device.setSummaryId(summary.getId().toString());
 
         // Update the validation result in the device and update the updated device in the database

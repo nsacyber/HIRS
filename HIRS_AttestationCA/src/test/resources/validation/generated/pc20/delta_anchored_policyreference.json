@@ -1,0 +1,32 @@
+{
+    "TCGPLATFORMSPECIFICATION": {
+        "VERSION": {
+            "MAJORVERSION": "1",
+            "MINORVERSION": "3",
+            "REVISION": "22"
+        },
+        "PLATFORMCLASS": "AAAAAQ=="
+    },
+    "TCGCREDENTIALSPECIFICATION": {
+        "MAJORVERSION": "2",
+        "MINORVERSION": "0",
+        "REVISION": "43"
+    },
+    "TBBSECURITYASSERTIONS": {
+        "VERSION": "1",
+        "ISO9000CERTIFIED": "false"
+    },
+    "CRYPTOGRAPHICANCHORS": [
+        {
+            "traitId": "2.23.133.19.1.2",
+            "traitCategory": "2.23.133.19.2.15",
+            "traitRegistry": "2.23.133.19.3.1",
+            "traitValue": {
+                "GENERICCERTIDENTIFIER": {
+                    "ISSUER": "C=CH,O=STMicroelectronics NV,CN=STM TPM EK Intermediate CA 02",
+                    "SERIAL": "431568076532287953841340025336737925813510721996"
+                }
+            }
+        }
+    ]
+}

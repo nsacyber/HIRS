@@ -45,6 +45,9 @@ public class PolicySettings extends UserDefinedEntity {
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean ignoreRevisionEnabled = false;
 
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private boolean allowUncertifiedComponentsEnabled = true;
+
     @Column(nullable = false, columnDefinition = "boolean default false")
     private boolean firmwareValidationEnabled = false;
 

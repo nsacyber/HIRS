@@ -8,8 +8,6 @@ import hirs.attestationca.persist.entity.userdefined.DownloadFile;
 import hirs.attestationca.persist.entity.userdefined.certificate.CertificateAuthorityCredential;
 import hirs.attestationca.persist.entity.userdefined.certificate.ComponentResult;
 import hirs.attestationca.persist.entity.userdefined.certificate.PlatformCredential;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.ComponentIdentifier;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.V2.ComponentIdentifierV2;
 import hirs.attestationca.persist.enums.CertificateType;
 import hirs.attestationca.persist.service.util.PageServiceUtils;
 import hirs.attestationca.persist.service.util.PredicateFactory;
@@ -272,11 +270,12 @@ public class CertificatePageService {
         if (existingCertificate == null) {
             try {
                 if (certificate instanceof PlatformCredential platformCertificate) {
-                    if (platformCertificate.isPlatformBase()) {
+                    // a platform has one base; a rebase may follow it (Platform Certificate Profile 2.x)
+                    if (PlatformCredential.CHAIN_TYPE_BASE.equals(platformCertificate.getPlatformChainType())) {
                         List<PlatformCredential> sharedCertificates = getPlatformCertificateByBoardSN(
                                 platformCertificate.getPlatformSerial());
                         for (PlatformCredential pc : sharedCertificates) {
-                            if (pc.isPlatformBase()) {
+                            if (PlatformCredential.CHAIN_TYPE_BASE.equals(pc.getPlatformChainType())) {
                                 final String failMessage = "Storing certificate failed: "
                                         + "platform credential "
                                         + "chain (" + pc.getPlatformSerial()
@@ -723,35 +722,7 @@ public class CertificatePageService {
             return;
         }
 
-        ComponentResult componentResult;
-
-        if (platformCredential.getPlatformConfigurationV1() != null) {
-            List<ComponentIdentifier> componentIdentifiers =
-                    platformCredential.getComponentIdentifiers();
-
-            for (ComponentIdentifier componentIdentifier : componentIdentifiers) {
-                componentResult = new ComponentResult(platformCredential.getPlatformSerial(),
-                        platformCredential.getSerialNumber().toString(),
-                        platformCredential.getPlatformChainType(),
-                        componentIdentifier);
-                componentResult.setFailedValidation(false);
-                componentResult.setDelta(!platformCredential.isPlatformBase());
-                this.componentResultRepository.save(componentResult);
-            }
-        } else if (platformCredential.getPlatformConfigurationV2() != null) {
-            List<ComponentIdentifierV2> componentIdentifiersV2 =
-                    platformCredential.getComponentIdentifiersV2();
-
-            for (ComponentIdentifierV2 componentIdentifierV2 : componentIdentifiersV2) {
-                componentResult = new ComponentResult(platformCredential.getPlatformSerial(),
-                        platformCredential.getSerialNumber().toString(),
-                        platformCredential.getPlatformChainType(),
-                        componentIdentifierV2);
-                componentResult.setFailedValidation(false);
-                componentResult.setDelta(!platformCredential.isPlatformBase());
-                this.componentResultRepository.save(componentResult);
-            }
-        }
+        PlatformComponentResults.save(platformCredential, this.componentResultRepository);
     }
 
 

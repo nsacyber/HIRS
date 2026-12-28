@@ -1,8 +1,7 @@
 package hirs.attestationca.persist.entity.userdefined.info;
 
 import hirs.attestationca.persist.entity.ArchivableEntity;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.ComponentIdentifier;
-import hirs.attestationca.persist.validation.CertificateAttributeScvValidator;
+import hirs.attestationca.persist.validation.PlatformAttributeValidator;
 import hirs.utils.enums.DeviceInfoEnums;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorColumn;
@@ -114,13 +113,13 @@ public class ComponentInfo extends ArchivableEntity {
         }
 
         this.componentSerial =
-                CertificateAttributeScvValidator.isNullBlankNotSpecifiedOrUnknown(componentSerial)
-                        ? ComponentIdentifier.NOT_SPECIFIED_COMPONENT
+                PlatformAttributeValidator.isNullBlankNotSpecifiedOrUnknown(componentSerial)
+                        ? DeviceInfoEnums.NOT_SPECIFIED
                         : componentSerial;
 
         this.componentRevision =
-                CertificateAttributeScvValidator.isNullBlankNotSpecifiedOrUnknown(componentRevision)
-                        ? ComponentIdentifier.NOT_SPECIFIED_COMPONENT
+                PlatformAttributeValidator.isNullBlankNotSpecifiedOrUnknown(componentRevision)
+                        ? DeviceInfoEnums.NOT_SPECIFIED
                         : componentRevision;
     }
 

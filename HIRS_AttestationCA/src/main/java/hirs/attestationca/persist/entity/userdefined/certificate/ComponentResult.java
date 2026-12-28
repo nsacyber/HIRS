@@ -2,19 +2,39 @@ package hirs.attestationca.persist.entity.userdefined.certificate;
 
 import hirs.attestationca.persist.entity.ArchivableEntity;
 import hirs.attestationca.persist.entity.userdefined.certificate.attributes.ComponentAddress;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.ComponentIdentifier;
 import hirs.attestationca.persist.entity.userdefined.certificate.attributes.V2.AttributeStatus;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.V2.ComponentIdentifierV2;
+import hirs.attestationca.persist.entity.userdefined.certificate.attributes.ComponentClass;
+import hirs.utils.enums.DeviceInfoEnums;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Lob;
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import org.bouncycastle.asn1.ASN1Encoding;
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
+import org.bouncycastle.asn1.ASN1Sequence;
+import org.bouncycastle.asn1.x509.GeneralName;
+import paccor.tcg.credential.BooleanTrait;
+import paccor.tcg.credential.CertificateIdentifierTrait;
+import paccor.tcg.credential.ComponentClassTrait;
+import paccor.tcg.credential.NetworkMACTrait;
+import paccor.tcg.credential.StatusTrait;
+import paccor.tcg.credential.TCGObjectIdentifier;
+import paccor.tcg.credential.TraitCollection;
+import paccor.tcg.credential.TraitMap;
+import paccor.tcg.credential.URITrait;
+
+import java.io.IOException;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * A component result is a DO to hold the status of a component validation status.  This will
@@ -81,6 +101,24 @@ public class ComponentResult extends ArchivableEntity implements Cloneable {
 
     private boolean version2 = false;
 
+    /**
+     * The platform configuration version the component came from:
+     *   1 (platformConfiguration),
+     *   2 (platformConfiguration-v2, Platform Certificate 1.1), or
+     *   3 (platformConfiguration-v3, Platform Certificate 2.x).
+     */
+    @Column
+    private int configVersion;
+
+    /**
+     * The component's traits, as paccor canonicalizes them (DER of a TraitMap).
+     * Null for a result built from a HIRS component identifier instead of traits.
+     */
+    @Lob
+    @JsonIgnore
+    @Column(columnDefinition = "BLOB")
+    private byte[] traits;
+
     @Setter
     private boolean delta = false;
 
@@ -98,79 +136,102 @@ public class ComponentResult extends ArchivableEntity implements Cloneable {
     private String uniformResourceIdentifier;
 
     /**
-     * Default constructor.
+     * Constructor from a component's canonical traits (paccor's PlatformConfigurationV3 form), for any platform
+     * configuration version. A field the component does not state is "Not Specified", as for the other constructors.
      *
-     * @param boardSerialNumber       associated platform certificate serial number.
-     * @param certificateSerialNumber unique number associated with header info.
-     * @param certificateType         type of certificate. parameter holds version 1.2 or 2.0.
-     * @param componentIdentifier     object with information from the platform certificate components.
+     * @param boardSerialNumber       associated platform certificate's platform serial number
+     * @param certificateSerialNumber serial number of the platform certificate
+     * @param certificateType         type of the platform certificate (Base, Delta, Rebase)
+     * @param component               the component's canonical traits
+     * @param configVersion           the platform configuration version the component came from (1, 2 or 3)
+     * @throws IOException if the traits cannot be encoded
      */
     public ComponentResult(final String boardSerialNumber, final String certificateSerialNumber,
-                           final String certificateType,
-                           final ComponentIdentifier componentIdentifier) {
+                           final String certificateType, final TraitMap component, final int configVersion)
+            throws IOException {
+        TraitCollection componentTraits = TraitCollection.from(component);
         this.boardSerialNumber = boardSerialNumber;
         this.certificateSerialNumber = certificateSerialNumber;
         this.certificateType = certificateType;
-        this.manufacturer = componentIdentifier.getComponentManufacturer().toString();
-        this.model = componentIdentifier.getComponentModel().toString();
-        this.serialNumber = componentIdentifier.getComponentSerial().toString();
-        this.revisionNumber = componentIdentifier.getComponentRevision().toString();
-        if (componentIdentifier.getFieldReplaceable() != null) {
-            this.fieldReplaceable = componentIdentifier.getFieldReplaceable().isTrue();
-        }
+        this.configVersion = configVersion;
+        this.version2 = configVersion >= 2;
+        this.traits = component.getEncoded(ASN1Encoding.DER);
 
-        StringBuilder sb = new StringBuilder();
-        for (ComponentAddress element : componentIdentifier.getComponentAddresses()) {
-            sb.append(String.format("%s:%s;", element.getAddressTypeValue(),
-                    element.getAddressValue().toString()));
+        this.manufacturer = stringTrait(componentTraits, TCGObjectIdentifier.tcgTrCatComponentManufacturer);
+        this.model = stringTrait(componentTraits, TCGObjectIdentifier.tcgTrCatComponentModel);
+        this.serialNumber = stringTrait(componentTraits, TCGObjectIdentifier.tcgTrCatComponentSerial);
+        this.revisionNumber = stringTrait(componentTraits, TCGObjectIdentifier.tcgTrCatComponentRevision);
+        this.fieldReplaceable = componentTraits.stream()
+                .filter(BooleanTrait.class::isInstance)
+                .map(BooleanTrait.class::cast)
+                .filter(trait -> TCGObjectIdentifier.tcgTrCatComponentFieldReplaceable.equals(trait.getTraitCategory()))
+                .findFirst()
+                .map(trait -> trait.getTraitValue().isTrue())
+                .orElse(false);
+        this.componentAddress = componentTraits.stream()
+                .filter(NetworkMACTrait.class::isInstance)
+                .map(NetworkMACTrait.class::cast)
+                .map(NetworkMACTrait::getTraitValue)
+                .map(address -> String.format("%s:%s;", ComponentAddress.typeLabel(address.getAddressType()),
+                        address.getAddressValue().getString()))
+                .collect(Collectors.joining());
+
+        // A v1 component has no component class.
+        if (this.version2) {
+            componentTraits.stream()
+                    .filter(ComponentClassTrait.class::isInstance)
+                    .map(ComponentClassTrait.class::cast)
+                    .findFirst()
+                    .ifPresent(trait -> {
+                        ComponentClass componentClass = new ComponentClass(trait.getTraitRegistry().getId(),
+                                trait.getTraitValue().toString());
+                        this.componentClassValue = componentClass.getComponentIdentifier();
+                        this.componentClassRegistry = componentClass.getRegistryOid();
+                        this.componentClassStr = componentClass.toString();
+                        this.componentClassToolTipStr = componentClass.getComponentToolTipStr();
+                        this.componentClassRegistryType = componentClass.getRegistryType();
+                    });
         }
-        componentAddress = sb.toString();
+        this.attributeStatus = componentTraits.stream()
+                .filter(StatusTrait.class::isInstance)
+                .map(StatusTrait.class::cast)
+                .findFirst()
+                .map(trait -> AttributeStatus.values()[trait.getTraitValue().getEnum().getValue()])
+                .orElse(null);
+
+        Optional<CertificateIdentifierTrait> platformCert = componentTraits.stream()
+                .filter(CertificateIdentifierTrait.class::isInstance)
+                .map(CertificateIdentifierTrait.class::cast)
+                .findFirst();
+        platformCert.ifPresent(trait -> {
+            this.issuerDN = Optional.ofNullable(trait.getTraitValue().getGenericCertIdentifier())
+                    .map(issuerSerial -> issuerSerial.getIssuer().getNames())
+                    .filter(names -> names.length > 0)
+                    .map(names -> names[0])
+                    .map(GeneralName::toString)
+                    .orElse(null);
+            componentTraits.stream()
+                    .filter(URITrait.class::isInstance)
+                    .map(URITrait.class::cast)
+                    .findFirst()
+                    .ifPresent(uri -> this.uniformResourceIdentifier =
+                            uri.getTraitValue().getUniformResourceIdentifier().toString());
+        });
+    }
+
+    private static String stringTrait(final TraitCollection traits,
+                                      final ASN1ObjectIdentifier category) {
+        return traits.firstStringWithCategory(category).orElse(DeviceInfoEnums.NOT_SPECIFIED);
     }
 
     /**
-     * Constructor.
+     * The component's canonical traits, decoded from the stored encoding.
      *
-     * @param boardSerialNumber       associated platform certificate serial number
-     * @param certificateSerialNumber unique number associated with header info
-     * @param certificateType         type of certificate. Parameter holds version 1.2 or 2.0.
-     * @param componentIdentifierV2   version 2 component identifier
+     * @return the traits, or null for a result built from a HIRS component identifier instead of traits
      */
-    public ComponentResult(final String boardSerialNumber, final String certificateSerialNumber,
-                           final String certificateType,
-                           final ComponentIdentifierV2 componentIdentifierV2) {
-
-        this.boardSerialNumber = boardSerialNumber;
-        this.certificateSerialNumber = certificateSerialNumber;
-        this.certificateType = certificateType;
-        this.manufacturer = componentIdentifierV2.getComponentManufacturer().toString();
-        this.model = componentIdentifierV2.getComponentModel().toString();
-        this.serialNumber = componentIdentifierV2.getComponentSerial().toString();
-        this.revisionNumber = componentIdentifierV2.getComponentRevision().toString();
-        if (componentIdentifierV2.getFieldReplaceable() != null) {
-            this.fieldReplaceable = componentIdentifierV2.getFieldReplaceable().isTrue();
-        }
-
-        StringBuilder sb = new StringBuilder();
-        for (ComponentAddress element : componentIdentifierV2.getComponentAddresses()) {
-            sb.append(String.format("%s:%s;", element.getAddressTypeValue(),
-                    element.getAddressValue().toString()));
-        }
-        componentAddress = sb.toString();
-
-        this.componentClassValue = componentIdentifierV2.getComponentClass().getComponentIdentifier();
-        this.componentClassRegistry = componentIdentifierV2.getComponentClass().getRegistryOid();
-        this.componentClassStr = componentIdentifierV2.getComponentClass().toString();
-        this.componentClassToolTipStr = componentIdentifierV2.getComponentClass().getComponentToolTipStr();
-        this.componentClassRegistryType = componentIdentifierV2.getComponentClass().getRegistryType();
-        this.attributeStatus = componentIdentifierV2.getAttributeStatus();
-        this.version2 = true;
-        if (componentIdentifierV2.getComponentPlatformCert() != null) {
-            this.issuerDN = componentIdentifierV2.getComponentPlatformCert().getIssuerDN().toString();
-            if (componentIdentifierV2.getComponentPlatformCertUri() != null) {
-                this.uniformResourceIdentifier = componentIdentifierV2.getComponentPlatformCertUri()
-                        .getUniformResourceIdentifier().toString();
-            }
-        }
+    @JsonIgnore
+    public TraitMap getTraitMap() {
+        return traits == null ? null : TraitMap.getInstance(ASN1Sequence.getInstance(traits));
     }
 
     /**
@@ -186,8 +247,10 @@ public class ComponentResult extends ArchivableEntity implements Cloneable {
         if (componentAddress != null && !componentAddress.isEmpty()) {
             for (String s : componentAddress.split(";", 0)) {
                 address = new ComponentAddress();
-                address.setAddressTypeString(s.split(":")[0]);
-                address.setAddressValueString(s.split(":")[1]);
+                // the value may hold colons, as a MAC address does
+                String[] typeAndValue = s.split(":", 2);
+                address.setAddressTypeString(typeAndValue[0]);
+                address.setAddressValueString(typeAndValue.length > 1 ? typeAndValue[1] : "");
                 addresses.add(address);
             }
         }

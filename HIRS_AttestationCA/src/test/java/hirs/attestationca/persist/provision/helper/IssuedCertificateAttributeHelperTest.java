@@ -30,8 +30,7 @@ public class IssuedCertificateAttributeHelperTest {
 
     private static final String NUC1_EC = "/certificates/nuc-1/tpmcert.pem";
 
-    private static final String INTEL_PC = "/certificates/platform_certs_2/"
-            + "Intel_pc.pem";
+    private static final String PLATFORM_CERT = "/validation/platform_credentials/plat_cert1.pem";
 
     private static final String TEST_HOSTNAME = "box1";
 
@@ -116,7 +115,8 @@ public class IssuedCertificateAttributeHelperTest {
     }
 
     /**
-     * Test that subject alt name can be built with an PC but no EC.
+     * Test that subject alt name can be built with an PC but no EC. The platform fields come only from a TCPA
+     * certificate's subjectAltName extension, which Platform Certificates 1.1 and later do not carry.
      *
      * @throws IOException        an IO error occurs
      * @throws URISyntaxException unrecognized URI for PC Path
@@ -124,7 +124,7 @@ public class IssuedCertificateAttributeHelperTest {
     @Test
     public void buildAttributesPlatformNoEndorsement() throws IOException, URISyntaxException {
         Path platformCredentialPath = Paths.get(getClass().getResource(
-                INTEL_PC).toURI());
+                PLATFORM_CERT).toURI());
         PlatformCredential platformCredential = new PlatformCredential(
                 platformCredentialPath);
         List<PlatformCredential> platformCredentialList = new ArrayList<>();
@@ -139,18 +139,16 @@ public class IssuedCertificateAttributeHelperTest {
         assertNull(subjectAlternativeNameAttrMap.get(TPM_MANUFACTURER));
         assertNull(subjectAlternativeNameAttrMap.get(TPM_MODEL));
         assertNull(subjectAlternativeNameAttrMap.get(TPM_VERSION));
-        assertEquals(platformCredential.getManufacturer(),
-                subjectAlternativeNameAttrMap.get(PLATFORM_MANUFACTURER));
-        assertEquals(platformCredential.getModel(),
-                subjectAlternativeNameAttrMap.get(PLATFORM_MODEL));
-        assertEquals(platformCredential.getVersion(),
-                subjectAlternativeNameAttrMap.get(PLATFORM_VERSION));
+        assertNull(subjectAlternativeNameAttrMap.get(PLATFORM_MANUFACTURER));
+        assertNull(subjectAlternativeNameAttrMap.get(PLATFORM_MODEL));
+        assertNull(subjectAlternativeNameAttrMap.get(PLATFORM_VERSION));
         assertEquals(TEST_HOSTNAME,
                 subjectAlternativeNameAttrMap.get(TPM_ID_LABEL_OID));
     }
 
     /**
-     * Test that subject alt name can be built with a PC and an EC.
+     * Test that subject alt name can be built with a PC and an EC. The platform fields come only from a TCPA
+     * certificate's subjectAltName extension, which Platform Certificates 1.1 and later do not carry.
      *
      * @throws IOException        an IO error occurs
      * @throws URISyntaxException unrecognized URI for EC or PC Path
@@ -160,7 +158,7 @@ public class IssuedCertificateAttributeHelperTest {
         Path endorsementCredentialPath = Paths.get(getClass().getResource(
                 NUC1_EC).toURI());
         Path platformCredentialPath = Paths.get(getClass().getResource(
-                INTEL_PC).toURI());
+                PLATFORM_CERT).toURI());
         EndorsementCredential endorsementCredential = new EndorsementCredential(
                 endorsementCredentialPath);
         PlatformCredential platformCredential = new PlatformCredential(
@@ -180,12 +178,9 @@ public class IssuedCertificateAttributeHelperTest {
                 subjectAlternativeNameAttrMap.get(TPM_MODEL));
         assertEquals(endorsementCredential.getVersion(),
                 subjectAlternativeNameAttrMap.get(TPM_VERSION));
-        assertEquals(platformCredential.getManufacturer(),
-                subjectAlternativeNameAttrMap.get(PLATFORM_MANUFACTURER));
-        assertEquals(platformCredential.getModel(),
-                subjectAlternativeNameAttrMap.get(PLATFORM_MODEL));
-        assertEquals(platformCredential.getVersion(),
-                subjectAlternativeNameAttrMap.get(PLATFORM_VERSION));
+        assertNull(subjectAlternativeNameAttrMap.get(PLATFORM_MANUFACTURER));
+        assertNull(subjectAlternativeNameAttrMap.get(PLATFORM_MODEL));
+        assertNull(subjectAlternativeNameAttrMap.get(PLATFORM_VERSION));
         assertEquals(TEST_HOSTNAME,
                 subjectAlternativeNameAttrMap.get(TPM_ID_LABEL_OID));
     }

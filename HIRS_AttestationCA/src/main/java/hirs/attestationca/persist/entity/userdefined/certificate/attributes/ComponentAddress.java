@@ -1,95 +1,39 @@
 package hirs.attestationca.persist.entity.userdefined.certificate.attributes;
 
-import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
-import org.bouncycastle.asn1.ASN1Sequence;
-import org.bouncycastle.asn1.ASN1UTF8String;
+import paccor.tcg.credential.TCGObjectIdentifier;
+
+import java.util.Map;
+import java.util.Optional;
 
 /**
- * Basic class that represents the component addresses from the component identifier object.
- * <pre>
- * componentAddress ::= SEQUENCE {
- *      addressType AddressType,
- *      addressValue UTF8String (SIZE (1..STRMAX)) }
- * where STRMAX is 256
- * </pre>
+ * A component address (a MAC address) as the certificate details page shows it.
+ * paccor reads the address from the certificate.
  */
 @Getter
 @Setter
-@AllArgsConstructor
+@NoArgsConstructor
 public class ComponentAddress {
 
-    /**
-     * Number of identifiers that a component address must have.
-     */
-    public static final int IDENTIFIER_NUMBER = 2;
-
-    private static final String ETHERNET_MAC = "2.23.133.17.1";
-
-    private static final String WLAN_MAC = "2.23.133.17.2";
-
-    private static final String BLUETOOTH_MAC = "2.23.133.17.3";
-
-    private ASN1ObjectIdentifier addressType;
-
-    private ASN1UTF8String addressValue;
+    private static final Map<ASN1ObjectIdentifier, String> TYPE_LABELS = Map.of(
+            TCGObjectIdentifier.tcgAddressEthernetMac, "ethernet mac",
+            TCGObjectIdentifier.tcgAddressWlanMac, "wlan mac",
+            TCGObjectIdentifier.tcgAddressBluetoothMac, "bluetooth mac");
 
     private String addressTypeString;
 
     private String addressValueString;
 
     /**
-     * Default constructor.
-     */
-    public ComponentAddress() {
-        addressType = null;
-        addressValue = null;
-    }
-
-    /**
-     * Constructor given the SEQUENCE that contains the type and value for the
-     * component address.
+     * The text for an address type.
      *
-     * @param sequence containing the type and value for the component address
-     * @throws IllegalArgumentException if there was an error on the parsing
+     * @param addressType the address type OID
+     * @return ethernet mac, wlan mac, bluetooth mac, or unknown mac
      */
-    public ComponentAddress(final ASN1Sequence sequence) throws IllegalArgumentException {
-        //Check if the sequence contains the two values required
-        if (sequence.size() != IDENTIFIER_NUMBER) {
-            throw new IllegalArgumentException("Component address does not contain "
-                    + "all the required fields.");
-        }
-        addressType = ASN1ObjectIdentifier.getInstance(sequence.getObjectAt(0));
-        addressValue = ASN1UTF8String.getInstance(sequence.getObjectAt(1));
-    }
-
-    /**
-     * Get the string value for the address type.
-     *
-     * @return the string value for the address type
-     */
-    public String getAddressTypeValue() {
-        return switch (this.addressType.getId()) {
-            case ETHERNET_MAC -> "ethernet mac";
-            case WLAN_MAC -> "wlan mac";
-            case BLUETOOTH_MAC -> "bluetooth mac";
-            default -> "unknown mac";
-        };
-    }
-
-
-    /**
-     * Creates a string representation of the Component Address object.
-     *
-     * @return a string representation of the Component Address object.
-     */
-    @Override
-    public String toString() {
-        return "ComponentAddress{"
-                + "addressType=" + addressType.getId()
-                + ", addressValue=" + addressValue.getString()
-                + '}';
+    public static String typeLabel(final ASN1ObjectIdentifier addressType) {
+        return Optional.ofNullable(addressType).map(TYPE_LABELS::get).orElse("unknown mac");
     }
 }

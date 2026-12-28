@@ -1,0 +1,35 @@
+{
+    "PLATFORM": {
+        "PLATFORMMANUFACTURERSTR": "Intel Corporation",
+        "PLATFORMMODEL": "DE3815TYKH",
+        "PLATFORMVERSION": "H26998-402",
+        "PLATFORMSERIAL": "GETY421001GV"
+    },
+    "COMPONENTS": [
+        {
+            "COMPONENTCLASS": {
+                "COMPONENTCLASSREGISTRY": "2.23.133.18.3.1",
+                "COMPONENTCLASSVALUE": "00060001"
+            },
+            "MANUFACTURER": "Kingston",
+            "MODEL": "9905428-155.A00LF",
+            "SERIAL": "1F2E3D4C",
+            "REVISION": "0",
+            "FIELDREPLACEABLE": "true",
+            "STATUS": "removed"
+        },
+        {
+            "COMPONENTCLASS": {
+                "COMPONENTCLASSREGISTRY": "2.23.133.18.3.1",
+                "COMPONENTCLASSVALUE": "00060001"
+            },
+            "MANUFACTURER": "Kingston",
+            "MODEL": "9905428-155.A00LF",
+            "SERIAL": "5A6B7C8D",
+            "REVISION": "0",
+            "FIELDREPLACEABLE": "true",
+            "STATUS": "added"
+        }
+    ],
+    "PROPERTIES": []
+}

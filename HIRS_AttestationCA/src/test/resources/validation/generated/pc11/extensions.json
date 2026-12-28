@@ -1,0 +1,13 @@
+{
+    "CERTIFICATEPOLICIES": [
+        {
+            "POLICYIDENTIFIER": "1.2.840.113741.1.5.2.4",
+            "POLICYQUALIFIERS": [
+                {
+                    "POLICYQUALIFIERID": "USERNOTICE",
+                    "QUALIFIER": "TCG Trusted Platform Endorsement"
+                }
+            ]
+        }
+    ]
+}

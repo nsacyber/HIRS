@@ -33,7 +33,7 @@ public class DevicePageControllerTest extends PageControllerTest {
     private static final String TEST_ENDORSEMENT_CREDENTIAL_2
             = "/endorsement_credentials/ab21ccf2-tpmcert.pem";
     private static final String TEST_PLATFORM_CREDENTIAL
-            = "/platform_credentials/Intel_pc.cer";
+            = "/platform_credentials/nuc_plat_cert_1-1.pem";
     // Base path for the page
     private final String pagePath;
     // Repository manager to handle data access between device entity and data storage in db

@@ -1,6 +1,7 @@
 package hirs.attestationca.persist.util;
 
 import hirs.attestationca.persist.entity.userdefined.certificate.CertificateAuthorityCredential;
+import hirs.attestationca.persist.entity.userdefined.certificate.PlatformCredential;
 import org.bouncycastle.util.io.pem.PemReader;
 import org.junit.jupiter.api.Test;
 
@@ -103,8 +104,7 @@ public class CredentialHelperTest {
 
     /**
      * Tests that an X.509 certificate is preferred over an attribute certificate in the same
-     * file, regardless of order. Platform credentials isolate the attribute certificate first
-     * with {@link CredentialHelper#isolateAttributeCertificatePem(byte[])}.
+     * file, regardless of order. Platform credentials choose the platform certificate through paccor instead.
      *
      * @throws IOException        if a test resource cannot be read
      * @throws URISyntaxException if a test resource path cannot be built
@@ -120,27 +120,22 @@ public class CredentialHelperTest {
     }
 
     /**
-     * Tests that isolating the attribute certificate works regardless of the order of the blocks
-     * and ignores surrounding text.
+     * Tests that a platform credential chooses the attribute certificate from PEM input whatever the order of the
+     * blocks, and ignores surrounding text.
      *
      * @throws IOException        if a test resource cannot be read
      * @throws URISyntaxException if a test resource path cannot be built
      */
     @Test
-    public void testIsolateAttributeCertificatePem() throws IOException, URISyntaxException {
+    public void testPlatformCredentialChoosesAttributeCertificateFromPem() throws IOException, URISyntaxException {
         String cert = readResource(INTEL_INTERMEDIATE_CA);
         String platformCert = readResource(PLATFORM_CERT);
         byte[] expected = decodeFirstPem(platformCert);
 
         for (String pem : new String[]{platformCert + cert, cert + platformCert, LEADING_TEXT + platformCert}) {
-            byte[] isolated = CredentialHelper.isolateAttributeCertificatePem(
-                    pem.getBytes(StandardCharsets.UTF_8));
             assertArrayEquals(expected,
-                    CredentialHelper.stripPemHeaderFooter(new String(isolated, StandardCharsets.UTF_8)));
+                    new PlatformCredential(pem.getBytes(StandardCharsets.UTF_8)).getRawBytes());
         }
-
-        byte[] noAttributeCert = cert.getBytes(StandardCharsets.UTF_8);
-        assertArrayEquals(noAttributeCert, CredentialHelper.isolateAttributeCertificatePem(noAttributeCert));
     }
 
     /**

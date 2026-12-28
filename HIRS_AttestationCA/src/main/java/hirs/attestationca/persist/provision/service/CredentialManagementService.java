@@ -12,10 +12,10 @@ import hirs.attestationca.persist.entity.userdefined.certificate.ComponentResult
 import hirs.attestationca.persist.entity.userdefined.certificate.EndorsementCredential;
 import hirs.attestationca.persist.entity.userdefined.certificate.IssuedAttestationCertificate;
 import hirs.attestationca.persist.entity.userdefined.certificate.PlatformCredential;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.ComponentIdentifier;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.V2.ComponentIdentifierV2;
 import hirs.attestationca.persist.exceptions.CertificateProcessingException;
 import hirs.attestationca.persist.exceptions.DBManagerException;
+import hirs.attestationca.persist.service.PlatformComponentResults;
+import hirs.attestationca.persist.validation.PlatformCredentialChains;
 import hirs.attestationca.persist.provision.helper.ProvisionUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,8 +25,13 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.security.PublicKey;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * Service class responsible for parsing {@link PlatformCredential} and {@link EndorsementCredential} objects,
@@ -214,7 +219,10 @@ public class CredentialManagementService {
                     if (!certificates.isEmpty()) {
                         // found associated certificates
                         for (PlatformCredential pc : certificates) {
-                            if (pc.isPlatformBase() && platformCredential.isPlatformBase()) {
+                            // A platform has one base certificate; a rebase may follow it.
+                            if (PlatformCredential.CHAIN_TYPE_BASE.equals(pc.getPlatformChainType())
+                                    && PlatformCredential.CHAIN_TYPE_BASE.equals(
+                                    platformCredential.getPlatformChainType())) {
                                 // found a base in the database associated with
                                 // parsed certificate
                                 log.error("Base certificate stored"
@@ -385,9 +393,24 @@ public class CredentialManagementService {
         if (ec == null) {
             log.warn("Cannot look for platform credential(s). Endorsement credential was null.");
         } else {
-            log.debug("Searching for platform credential(s) based on holder serial number: {}",
-                    ec.getSerialNumber());
-            credentials = certificateRepository.getByHolderSerialNumber(ec.getSerialNumber());
+            log.debug("Searching for platform credential(s) bound to the endorsement credential with serial "
+                    + "number {}", ec.getSerialNumber());
+            // Attribute certificates whose holder may name the EK, and certificates that reference EKs in their
+            // cryptographic anchors or Targeting Information
+            Map<UUID, PlatformCredential> candidates = new LinkedHashMap<>();
+            Stream.concat(certificateRepository.getByHolderSerialNumber(ec.getSerialNumber()).stream(),
+                            certificateRepository.getPcReferencingEndorsementCredentials().stream())
+                    .forEach(pc -> candidates.putIfAbsent(pc.getId(), pc));
+            List<PlatformCredential> bound = candidates.values().stream().filter(pc -> isBoundTo(pc, ec)).toList();
+            // The rest of their chains: a delta bound through its cryptographic anchors brings its base, which may
+            // name another EK, and the base brings its other deltas
+            List<PlatformCredential> samePlatform = bound.stream()
+                    .map(PlatformCredential::getPlatformSerial)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .flatMap(serial -> certificateRepository.byBoardSerialNumber(serial).stream())
+                    .toList();
+            credentials = PlatformCredentialChains.complete(bound, samePlatform);
 
             if (credentials == null || credentials.isEmpty()) {
                 log.warn("No platform credential(s) found");
@@ -428,35 +451,26 @@ public class CredentialManagementService {
 
         if (certificate instanceof PlatformCredential) {
             platformCredential = (PlatformCredential) certificate;
-            ComponentResult componentResult;
+            PlatformComponentResults.save(platformCredential, componentResultRepository);
+        }
+    }
 
-            if (platformCredential.getPlatformConfigurationV1() != null) {
-                List<ComponentIdentifier> componentIdentifiers = platformCredential
-                        .getComponentIdentifiers();
-
-                for (ComponentIdentifier componentIdentifier : componentIdentifiers) {
-                    componentResult = new ComponentResult(platformCredential.getPlatformSerial(),
-                            platformCredential.getSerialNumber().toString(),
-                            platformCredential.getPlatformChainType(),
-                            componentIdentifier);
-                    componentResult.setFailedValidation(false);
-                    componentResult.setDelta(!platformCredential.isPlatformBase());
-                    componentResultRepository.save(componentResult);
-                }
-            } else if (platformCredential.getPlatformConfigurationV2() != null) {
-                List<ComponentIdentifierV2> componentIdentifiersV2 = platformCredential
-                        .getComponentIdentifiersV2();
-
-                for (ComponentIdentifierV2 componentIdentifierV2 : componentIdentifiersV2) {
-                    componentResult = new ComponentResult(platformCredential.getPlatformSerial(),
-                            platformCredential.getSerialNumber().toString(),
-                            platformCredential.getPlatformChainType(),
-                            componentIdentifierV2);
-                    componentResult.setFailedValidation(false);
-                    componentResult.setDelta(!platformCredential.isPlatformBase());
-                    componentResultRepository.save(componentResult);
-                }
-            }
+    /**
+     * Whether the platform credential references the endorsement credential (holder for an attribute certificate,
+     * subject public key for a public key certificate).
+     *
+     * @param platformCredential    platform credential
+     * @param endorsementCredential endorsement credential
+     * @return true if the platform certificate is bound to the endorsement key certificate. Otherwise, false.
+     */
+    private static boolean isBoundTo(final PlatformCredential platformCredential,
+                                     final EndorsementCredential endorsementCredential) {
+        try {
+            return platformCredential.isBoundTo(endorsementCredential);
+        } catch (IOException e) {
+            log.warn("Could not compare platform credential {} with the endorsement credential",
+                    platformCredential.getSerialNumber(), e);
+            return false;
         }
     }
 }

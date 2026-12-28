@@ -258,6 +258,54 @@ public class PolicyPageController extends PageController<NoPageParams> {
     }
 
     /**
+     * Updates the Allow Uncertified Components policy under the Platform Certificate Attribute Validation policy
+     * setting and redirects the user back to the Policy Settings page. This controls whether the ACA accepts extra
+     * components in the fresh component data.
+     *
+     * @param ppModel            The data posted by the form mapped into an object.
+     * @param redirectAttributes RedirectAttributes used to forward data back to the original page.
+     * @return redirect to Policy Settings page
+     * @throws URISyntaxException if malformed URI
+     */
+    @PostMapping("update-uncertified-components-allow")
+    public RedirectView updateAllowUncertifiedComponentsPolicy(@ModelAttribute final PolicyPageModel ppModel,
+                                                               final RedirectAttributes redirectAttributes)
+            throws URISyntaxException {
+        Map<String, Object> model = new HashMap<>();
+        PageMessages messages = new PageMessages();
+
+        log.info("Received request to update the Allow Uncertified Components policy under "
+                + " the Platform Certificate Attribute Validation policy setting");
+
+        try {
+            final boolean isAllowUncertifiedComponentsOptionEnabled = ppModel.isAllowUncertifiedComponentsEnabled();
+
+            final boolean isAllowUncertifiedComponentsPolicyUpdateSuccessful =
+                    policyPageService.updateAllowUncertifiedComponentsPolicy(
+                            isAllowUncertifiedComponentsOptionEnabled);
+
+            if (!isAllowUncertifiedComponentsPolicyUpdateSuccessful) {
+                messages.addErrorMessage("Uncertified components cannot be disallowed without Platform "
+                        + "Certificate Attribute Validation policy enabled.");
+                model.put(MESSAGES_ATTRIBUTE, messages);
+                return redirectToSelf(new NoPageParams(), model, redirectAttributes);
+            }
+
+            messages.addSuccessMessage("Uncertified components "
+                    + (isAllowUncertifiedComponentsOptionEnabled ? "allowed" : "disallowed"));
+            model.put(MESSAGES_ATTRIBUTE, messages);
+        } catch (Exception exception) {
+            final String errorMessage =
+                    "An exception was thrown while updating ACA Allow Uncertified Components policy";
+            log.error(errorMessage, exception);
+            messages.addErrorMessage(errorMessage);
+            model.put(MESSAGES_ATTRIBUTE, messages);
+        }
+
+        return redirectToSelf(new NoPageParams(), model, redirectAttributes);
+    }
+
+    /**
      * Updates Ignore PCIE VPD Attribute policy under the Platform Certificate Attribute Validation policy setting
      * and redirects the user back to the Policy Settings page.
      *

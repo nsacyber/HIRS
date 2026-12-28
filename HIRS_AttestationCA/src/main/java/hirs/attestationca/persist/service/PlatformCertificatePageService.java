@@ -5,12 +5,14 @@ import hirs.attestationca.persist.entity.manager.PlatformCertificateRepository;
 import hirs.attestationca.persist.entity.userdefined.certificate.EndorsementCredential;
 import hirs.attestationca.persist.entity.userdefined.certificate.PlatformCredential;
 import lombok.extern.slf4j.Slf4j;
-import org.bouncycastle.util.encoders.DecoderException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import paccor.diagnostics.CertificateDiagnostics;
+import paccor.validator.SpecificationValidationReport;
+import paccor.validator.SpecificationValidator;
 
 import java.io.IOException;
 import java.math.BigInteger;
@@ -52,15 +54,29 @@ public class PlatformCertificatePageService {
     }
 
     /**
-     * Retrieves an {@link EndorsementCredential} object using the provided holder serial number.
+     * Finds an endorsement credential a platform certificate is bound to, by the serial numbers it names (an
+     * attribute certificate's holder first, then its cryptographic anchors or Targeting Information), confirmed with
+     * {@link PlatformCredential#isBoundTo}. An EK certificate referenced only by a hash over its signature is not
+     * found.
      *
-     * @param holderSerialNumber big integer representation of the holder serial number
-     * @param issuer string representation of the holder issuer
-     * @return an {@link EndorsementCredential} object
+     * @param platformCredential the platform certificate
+     * @return the endorsement credential, or null if none is stored
      */
-    public EndorsementCredential findEndorsementCertificateBySerialNumberAndIssuer(
-            final BigInteger holderSerialNumber, final String issuer) {
-        return endorsementCertificateRepository.findBySerialNumberAndIssuer(holderSerialNumber, issuer);
+    public EndorsementCredential findBoundEndorsementCredential(final PlatformCredential platformCredential) {
+        try {
+            for (BigInteger serialNumber : platformCredential.getEndorsementCredentialSerialNumbers()) {
+                for (EndorsementCredential candidate : endorsementCertificateRepository.findBySerialNumber(
+                        serialNumber)) {
+                    if (platformCredential.isBoundTo(candidate)) {
+                        return candidate;
+                    }
+                }
+            }
+        } catch (IOException e) {
+            log.warn("Could not match platform certificate {} to an endorsement credential",
+                    platformCredential.getSerialNumber(), e);
+        }
+        return null;
     }
 
     /**
@@ -95,29 +111,50 @@ public class PlatformCertificatePageService {
         }
         try {
             return new PlatformCredential(fileBytes);
-        } catch (IOException ioEx) {
+        } catch (IOException | IllegalArgumentException | IllegalStateException ex) {
             final String failMessage =
                     String.format("Failed to parse uploaded platform certificate file (%s): ", fileName);
-            log.error(failMessage, ioEx);
-            errorMessages.add(failMessage + ioEx.getMessage());
-            return null;
-        } catch (DecoderException dEx) {
-            final String failMessage =
-                    String.format("Failed to parse uploaded platform certificate PEM file (%s): ", fileName);
-            log.error(failMessage, dEx);
-            errorMessages.add(failMessage + dEx.getMessage());
-            return null;
-        } catch (IllegalArgumentException iaEx) {
-            final String failMessage = String.format("Platform certificate format not recognized(%s): ", fileName);
-            log.error(failMessage, iaEx);
-            errorMessages.add(failMessage + iaEx.getMessage());
-            return null;
-        } catch (IllegalStateException isEx) {
-            final String failMessage =
-                    String.format("Unexpected object while parsing platform certificate %s ", fileName);
-            log.error(failMessage, isEx);
-            errorMessages.add(failMessage + isEx.getMessage());
+            log.error(failMessage, ex);
+            logDiagnostics(fileName, fileBytes);
+            errorMessages.add(failMessage + ex.getMessage());
             return null;
         }
+    }
+
+    /**
+     * Checks an uploaded platform certificate against the Platform Certificate Profile it declares, with paccor's
+     * specification check. When it does not conform, paccor's diagnostics of the
+     * certificate are logged.
+     *
+     * @param platformCredential the uploaded platform certificate
+     * @param fileName           the uploaded file's name, for the log
+     * @return any specification issues
+     */
+    public List<String> specificationIssues(final PlatformCredential platformCredential, final String fileName) {
+        try {
+            SpecificationValidationReport report =
+                    SpecificationValidator.validate(platformCredential.getPlatformCertificate());
+            if (!report.ok()) {
+                log.warn("Uploaded platform certificate {} does not conform to its Platform Certificate Profile: {}",
+                        fileName, report.issues());
+                logDiagnostics(fileName, platformCredential.getRawBytes());
+            }
+            return report.issues();
+        } catch (IOException e) {
+            log.error("Could not check uploaded platform certificate {} against its profile", fileName, e);
+            return List.of("The certificate could not be read for the specification check: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Logs paccor's diagnostics of an uploaded file: its PEM blocks, and each attribute and extension with whether it
+     * decoded.
+     *
+     * @param fileName the uploaded file's name
+     * @param bytes    the file
+     */
+    private static void logDiagnostics(final String fileName, final byte[] bytes) {
+        log.warn("Diagnostics of platform certificate file {}:{}{}", fileName, System.lineSeparator(),
+                String.join(System.lineSeparator(), CertificateDiagnostics.inspect(bytes).lines()));
     }
 }

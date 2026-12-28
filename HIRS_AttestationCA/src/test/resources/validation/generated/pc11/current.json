@@ -1,0 +1,75 @@
+{
+    "PLATFORM": {
+        "PLATFORMMANUFACTURERSTR": "Intel Corporation",
+        "PLATFORMMODEL": "DE3815TYKH",
+        "PLATFORMVERSION": "H26998-402",
+        "PLATFORMSERIAL": "GETY421001GV"
+    },
+    "COMPONENTS": [
+        {
+            "COMPONENTCLASS": {
+                "COMPONENTCLASSREGISTRY": "2.23.133.18.3.1",
+                "COMPONENTCLASSVALUE": "00020001"
+            },
+            "MANUFACTURER": "Intel Corporation",
+            "MODEL": "DE3815TYKH",
+            "SERIAL": "G6YK42300C87"
+        },
+        {
+            "COMPONENTCLASS": {
+                "COMPONENTCLASSREGISTRY": "2.23.133.18.3.1",
+                "COMPONENTCLASSVALUE": "00030003"
+            },
+            "MANUFACTURER": "Intel Corporation",
+            "MODEL": "DE3815TYKH",
+            "SERIAL": "GETY421001GV",
+            "REVISION": "H26998-402",
+            "FIELDREPLACEABLE": "false"
+        },
+        {
+            "COMPONENTCLASS": {
+                "COMPONENTCLASSREGISTRY": "2.23.133.18.3.1",
+                "COMPONENTCLASSVALUE": "00130003"
+            },
+            "MANUFACTURER": "Intel Corp.",
+            "MODEL": "TYBYT10H.86A",
+            "REVISION": "0062.2018.0222.1644"
+        },
+        {
+            "COMPONENTCLASS": {
+                "COMPONENTCLASSREGISTRY": "2.23.133.18.3.1",
+                "COMPONENTCLASSVALUE": "00010002"
+            },
+            "MANUFACTURER": "Intel(R) Corporation",
+            "MODEL": "Intel(R) Atom(TM) CPU E3815 @ 1.46GHz",
+            "REVISION": "C0",
+            "FIELDREPLACEABLE": "false"
+        },
+        {
+            "COMPONENTCLASS": {
+                "COMPONENTCLASSREGISTRY": "2.23.133.18.3.1",
+                "COMPONENTCLASSVALUE": "00060001"
+            },
+            "MANUFACTURER": "Kingston",
+            "MODEL": "9905428-155.A00LF",
+            "SERIAL": "5A6B7C8D",
+            "REVISION": "0",
+            "FIELDREPLACEABLE": "true"
+        },
+        {
+            "COMPONENTCLASS": {
+                "COMPONENTCLASSREGISTRY": "2.23.133.18.3.1",
+                "COMPONENTCLASSVALUE": "00090002"
+            },
+            "MANUFACTURER": "8086",
+            "MODEL": "157B",
+            "REVISION": "03",
+            "ADDRESSES": [
+                {
+                    "ETHERNETMAC": "F44D3062B6D1"
+                }
+            ]
+        }
+    ],
+    "PROPERTIES": []
+}

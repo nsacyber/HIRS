@@ -108,6 +108,7 @@ public class PolicyPageService {
         if (!isPcAttributeValidationOptionEnabled) {
             policySettings.setIgnorePcieVpdEnabled(false);
             policySettings.setIgnoreRevisionEnabled(false);
+            policySettings.setAllowUncertifiedComponentsEnabled(true);
         }
 
         policyRepository.saveAndFlush(policySettings);
@@ -141,6 +142,32 @@ public class PolicyPageService {
 
         log.debug("Current ACA Policy after updating the Ignore component revision Attribute"
                 + " option policy: {}", policySettings);
+
+        return true;
+    }
+
+    /**
+     * Updates the Allow Uncertified Components policy under the Platform Certificate Attribute Validation policy
+     * setting according to user input.
+     *
+     * @param isAllowUncertifiedComponentsOptionEnabled boolean value representation of the current policy
+     *                                                  option's state
+     * @return true if the policy was updated successfully; otherwise, false.
+     */
+    public boolean updateAllowUncertifiedComponentsPolicy(final boolean isAllowUncertifiedComponentsOptionEnabled) {
+        PolicySettings policySettings = getDefaultPolicy();
+
+        if (!isAllowUncertifiedComponentsOptionEnabled && !policySettings.isPcAttributeValidationEnabled()) {
+            log.error("Uncertified components cannot be disallowed without Platform Certificate Attribute "
+                    + "Validation policy enabled.");
+            return false;
+        }
+
+        policySettings.setAllowUncertifiedComponentsEnabled(isAllowUncertifiedComponentsOptionEnabled);
+
+        policyRepository.saveAndFlush(policySettings);
+
+        log.debug("Current ACA Policy after updating the Allow Uncertified Components policy: {}", policySettings);
 
         return true;
     }

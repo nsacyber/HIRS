@@ -1,140 +1,81 @@
 package hirs.attestationca.persist.util;
 
 import hirs.attestationca.persist.entity.userdefined.certificate.ComponentResult;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.ComponentIdentifier;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.V2.ComponentIdentifierV2;
-import lombok.extern.slf4j.Slf4j;
-import org.bouncycastle.asn1.DERUTF8String;
+import paccor.normalization.pci.PciIdsRegistry;
 
-import java.util.ArrayList;
 import java.util.List;
-
-import static hirs.utils.specLookups.PciIds.translateDevice;
-import static hirs.utils.specLookups.PciIds.translateVendor;
+import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
- * Provide Java access to PCI IDs.
+ * Translates PCI vendor and device IDs in platform certificate components to names for display, with paccor's PCI IDs
+ * registry: the same pci.ids data paccor's component matching uses (paccor's bundled copy, or the file the
+ * {@code PCI_IDS_PATH} system property names).
  */
-@Slf4j
 public final class AcaPciIds {
 
-    /**
-     * The Component Class TCG Registry OID.
-     */
-    public static final String COMPCLASS_TCG_OID = "2.23.133.18.3.1";
+    private static final Pattern PCI_ID = Pattern.compile("^[0-9A-Fa-f]{4}$");
 
-    /**
-     * The Component Class Value mask for NICs.
-     */
-    public static final String COMPCLASS_TCG_CAT_NIC = "00090000";
-
-    /**
-     * The Component Class Value mask for GFX cards.
-     */
-    public static final String COMPCLASS_TCG_CAT_GFX = "00050000";
-
-    /**
-     * Private constructor created to silence checkstyle error.
-     */
     private AcaPciIds() {
     }
 
     /**
-     * Iterate through all components and translate PCI hardware IDs as necessary.  It will only
-     * translate ComponentIdentifierV2+ objects as it relies on Component Class information.
+     * Translates the PCI IDs of each component result.
      *
-     * @param components List of ComponentIdentifiers.
-     * @return the translated list of ComponentIdentifiers.
-     */
-    public static List<ComponentIdentifier> translate(
-            final List<ComponentIdentifier> components) {
-        List<ComponentIdentifier> newList = new ArrayList<>();
-        if (components != null && !components.isEmpty()) {
-            for (final ComponentIdentifier component : components) {
-                // V2 components should not be found alongside V1 components
-                // they pass through just in case
-                if (component.isVersion2()) {
-                    newList.add(translate((ComponentIdentifierV2) component));
-                } else {
-                    newList.add(component);
-                }
-            }
-        }
-        return newList;
-    }
-
-    /**
-     * Iterate through all components and translate PCI hardware IDs as necessary.  It will only
-     * translate ComponentResults objects as it relies on Component Class information.
-     *
-     * @param componentResults List of ComponentResults.
-     * @return the translated list of ComponentResults.
+     * @param componentResults the component results, possibly null
+     * @return the same component results, translated. If componentResults is null, the list is empty.
      */
     public static List<ComponentResult> translateResults(final List<ComponentResult> componentResults) {
-        List<ComponentResult> newList = new ArrayList<>();
-        if (componentResults != null && !componentResults.isEmpty()) {
-            for (final ComponentResult componentResult : componentResults) {
-                newList.add(translateResult(componentResult));
-            }
-        }
-
-        return newList;
+        return Optional.ofNullable(componentResults).orElse(List.of()).stream()
+                .map(AcaPciIds::translateResult)
+                .toList();
     }
 
     /**
-     * Translate Vendor and Device IDs, if found, in ComponentIdentifierV2 objects.
-     * It will only translate ID values, any other value will pass through.
+     * Replaces a component's manufacturer and model with the PCI vendor and device names when they are four digit
+     * hex IDs that pci.ids knows. Any other value is left as it is.
      *
-     * @param component ComponentIdentifierV2 object.
-     * @return the translated ComponentIdentifierV2 object.
-     */
-    public static ComponentIdentifierV2 translate(final ComponentIdentifierV2 component) {
-        ComponentIdentifierV2 newComponent = null;
-        if (component != null) {
-            newComponent = component;
-            // This can be updated as we get more accurate component class registries and values
-            // Component Class Registry not accessible: TCG assumed
-            final String compClassValue = component.getComponentClass().getCategory();
-            if (compClassValue.equals(COMPCLASS_TCG_CAT_NIC)
-                    || compClassValue.equals(COMPCLASS_TCG_CAT_GFX)) {
-                DERUTF8String manufacturer = (DERUTF8String) translateVendor(
-                        component.getComponentManufacturer());
-                DERUTF8String model = (DERUTF8String) translateDevice(
-                        component.getComponentManufacturer(),
-                        component.getComponentModel());
-
-                newComponent = new ComponentIdentifierV2(component.getComponentClass(),
-                        manufacturer,
-                        model,
-                        component.getComponentSerial(),
-                        component.getComponentRevision(),
-                        component.getComponentManufacturerId(),
-                        component.getFieldReplaceable(),
-                        component.getComponentAddresses(),
-                        component.getComponentPlatformCert(),
-                        component.getComponentPlatformCertUri(),
-                        component.getAttributeStatus());
-            }
-
-        }
-        return newComponent;
-    }
-
-    /**
-     * Translate Vendor and Device IDs, if found, in ComponentResult objects.
-     * It will only translate ID values, any other value will pass through.
-     *
-     * @param componentResult ComponentResult object.
-     * @return the translated ComponentResult object.
+     * @param componentResult the component result, changed in place
+     * @return the component result
      */
     public static ComponentResult translateResult(final ComponentResult componentResult) {
-        ComponentResult newComponent = null;
         if (componentResult != null) {
-            newComponent = componentResult;
-            newComponent.setManufacturer(translateVendor(componentResult.getManufacturer()));
-            newComponent.setModel(translateDevice(componentResult.getManufacturer(),
-                    componentResult.getModel()));
+            final String vendorId = componentResult.getManufacturer();
+            componentResult.setModel(translateDevice(vendorId, componentResult.getModel()));
+            componentResult.setManufacturer(translateVendor(vendorId));
         }
-        return newComponent;
+        return componentResult;
+    }
+
+    /**
+     * The PCI vendor name for a vendor ID.
+     *
+     * @param manufacturer the manufacturer, possibly a four digit hex vendor ID
+     * @return the vendor name, or the manufacturer unchanged when it is not a known vendor ID
+     */
+    public static String translateVendor(final String manufacturer) {
+        return pciId(manufacturer)
+                .flatMap(PciIdsRegistry.get()::vendorName)
+                .filter(name -> !name.isBlank())
+                .orElse(manufacturer);
+    }
+
+    /**
+     * The PCI device name for a vendor and device ID.
+     *
+     * @param manufacturer the manufacturer, possibly a four digit hex vendor ID
+     * @param model        the model, possibly a four digit hex device ID
+     * @return The device name if given a known vendor and device id. Otherwise, the model unchanged.
+     */
+    public static String translateDevice(final String manufacturer, final String model) {
+        return pciId(manufacturer)
+                .flatMap(vendorId -> pciId(model)
+                        .flatMap(deviceId -> PciIdsRegistry.get().deviceName(vendorId, deviceId)))
+                .filter(name -> !name.isBlank())
+                .orElse(model);
+    }
+
+    private static Optional<String> pciId(final String value) {
+        return Optional.ofNullable(value).map(String::trim).filter(id -> PCI_ID.matcher(id).matches());
     }
 }

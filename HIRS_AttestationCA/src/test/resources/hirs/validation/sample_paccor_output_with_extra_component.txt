@@ -19,12 +19,12 @@
     ],
     "PROPERTIES": [
         {
-            "NAME": "uname -r",
-            "VALUE": "3.10.0-862.11.6.el7.x86_64"
+            "PROPERTYNAME": "uname -r",
+            "PROPERTYVALUE": "3.10.0-862.11.6.el7.x86_64"
         },
         {
-            "NAME": "cat /etc/centos-release",
-            "VALUE": "CentOS Linux release 7.5.1804 (Core) "
+            "PROPERTYNAME": "cat /etc/centos-release",
+            "PROPERTYVALUE": "CentOS Linux release 7.5.1804 (Core) "
         }
     ]
 }

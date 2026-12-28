@@ -15,25 +15,27 @@ import hirs.attestationca.persist.entity.userdefined.SupplyChainValidation;
 import hirs.attestationca.persist.entity.userdefined.certificate.CertificateAuthorityCredential;
 import hirs.attestationca.persist.entity.userdefined.certificate.EndorsementCredential;
 import hirs.attestationca.persist.entity.userdefined.certificate.PlatformCredential;
-import hirs.attestationca.persist.entity.userdefined.info.ComponentInfo;
 import hirs.attestationca.persist.entity.userdefined.report.DeviceInfoReport;
 import hirs.attestationca.persist.enums.AppraisalStatus;
 import hirs.utils.BouncyCastleUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.event.Level;
+import org.bouncycastle.cert.X509CertificateHolder;
+import org.bouncycastle.cert.jcajce.JcaX509CertificateHolder;
 import org.bouncycastle.util.encoders.Hex;
 
 import java.io.IOException;
 import java.security.KeyStore;
 import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
+import java.security.cert.CertificateEncodingException;
 import java.security.cert.CertificateException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -122,35 +124,38 @@ public final class ValidationService {
     }
 
     /**
-     * Evaluates PC Attributes status.
+     * Evaluates the platform certificate attributes: the device's platform identity and components against a platform
+     * certificate chain, a base (or rebase) and any deltas. On failure the message is saved on the base as its
+     * component failure.
      *
-     * @param platformCredential           platform certificate
+     * @param base                         base or rebase platform certificate
+     * @param deltas                       delta platform certificates of the chain, possibly empty
      * @param deviceInfoReport             device information report
      * @param endorsementCredential        endorsement certificate
+     * @param caCredentialRepository       CA credential repository, for the chain's CA certificates
      * @param certificateRepository        certificate repository
      * @param componentResultRepository    component result repository
      * @param componentAttributeRepository component attribute repository
-     * @param componentInfos               list of component information
      * @param provisionSessionId           uuid representation of the provision session id
-     * @param ignoreRevisionAttribute      whether to ignore revision attribute
-     * @param ignorePcieVpdAttribute       whether to ignore the pcie vpd attribute
+     * @param policy                       the attribute validation policy
      * @return a supply chain validation
-     * @throws IOException if any issues arise while evaluating the platform credential attributes
+     * @throws IOException if a platform certificate cannot be read
      */
-    public static SupplyChainValidation evaluatePCAttributesStatus(
-            final PlatformCredential platformCredential, final DeviceInfoReport deviceInfoReport,
+    public static SupplyChainValidation evaluatePlatformAttributesStatus(
+            final PlatformCredential base,
+            final Collection<PlatformCredential> deltas,
+            final DeviceInfoReport deviceInfoReport,
             final EndorsementCredential endorsementCredential,
+            final CACredentialRepository caCredentialRepository,
             final CertificateRepository certificateRepository,
             final ComponentResultRepository componentResultRepository,
             final ComponentAttributeRepository componentAttributeRepository,
-            final List<ComponentInfo> componentInfos,
             final UUID provisionSessionId,
-            final boolean ignoreRevisionAttribute,
-            final boolean ignorePcieVpdAttribute) throws IOException {
+            final PlatformAttributeValidator.Policy policy) throws IOException {
         final SupplyChainValidation.ValidationType validationType
                 = SupplyChainValidation.ValidationType.PLATFORM_CERTIFICATE_ATTRIBUTES;
 
-        if (platformCredential == null) {
+        if (base == null) {
             log.error("No platform certificate to validate while evaluating platform certificate attributes "
                     + "status");
             return buildValidationRecord(validationType,
@@ -159,64 +164,11 @@ public final class ValidationService {
         }
         log.info("Validating platform certificate attributes");
 
-        AppraisalStatus result = CredentialValidator.
-                validatePlatformCredentialAttributes(platformCredential, deviceInfoReport,
-                        endorsementCredential,
-                        componentResultRepository, componentAttributeRepository,
-                        componentInfos, provisionSessionId, ignoreRevisionAttribute, ignorePcieVpdAttribute);
-
-        return switch (result.getAppStatus()) {
-            case PASS -> buildValidationRecord(validationType, AppraisalStatus.Status.PASS,
-                    result.getMessage(), platformCredential, Level.INFO);
-            case FAIL -> {
-                if (!result.getAdditionalInfo().isEmpty()) {
-                    platformCredential.setComponentFailures(result.getAdditionalInfo());
-                    platformCredential.setComponentFailureMessage(result.getMessage());
-                    certificateRepository.save(platformCredential);
-                }
-                yield buildValidationRecord(validationType, AppraisalStatus.Status.FAIL,
-                        result.getMessage(), platformCredential, Level.WARN);
-            }
-            default -> buildValidationRecord(validationType, AppraisalStatus.Status.ERROR,
-                    result.getMessage(), platformCredential, Level.ERROR);
-        };
-    }
-
-    /**
-     * Evaluates delta attributes status.
-     *
-     * @param deviceInfoReport             device information report
-     * @param base                         base platform certificate
-     * @param deltaMapping                 delta mapping
-     * @param certificateRepository        certificate repository
-     * @param componentResultRepository    component result repository
-     * @param componentAttributeRepository component attribute repository
-     * @param componentInfos               list of component information
-     * @param provisionSessionId           uuid representation of the provision session ID
-     * @param ignoreRevisionAttribute      whether to ignore the revision attribute
-     * @param ignorePcieVpdAttribute       whether to ignore the pcie vpd attribute
-     * @return a supply chain validation
-     */
-    public static SupplyChainValidation evaluateDeltaAttributesStatus(
-            final DeviceInfoReport deviceInfoReport,
-            final PlatformCredential base,
-            final Map<PlatformCredential, SupplyChainValidation> deltaMapping,
-            final CertificateRepository certificateRepository,
-            final ComponentResultRepository componentResultRepository,
-            final ComponentAttributeRepository componentAttributeRepository,
-            final List<ComponentInfo> componentInfos,
-            final UUID provisionSessionId,
-            final boolean ignoreRevisionAttribute,
-            final boolean ignorePcieVpdAttribute) {
-        final SupplyChainValidation.ValidationType validationType
-                = SupplyChainValidation.ValidationType.PLATFORM_CERTIFICATE_ATTRIBUTES;
-
-        log.info("Validating delta platform certificate attributes");
-        AppraisalStatus result = CredentialValidator.
-                validateDeltaPlatformCredentialAttributes(deviceInfoReport,
-                        base, deltaMapping, componentInfos,
-                        componentResultRepository, componentAttributeRepository,
-                        provisionSessionId, ignoreRevisionAttribute, ignorePcieVpdAttribute);
+        List<Certificate> chain = new ArrayList<>(deltas);
+        chain.add(base);
+        AppraisalStatus result = CredentialValidator.validatePlatformCredentialAttributes(base, deltas,
+                deviceInfoReport, endorsementCredential, getCaCertificates(chain, caCredentialRepository),
+                componentResultRepository, componentAttributeRepository, provisionSessionId, policy);
 
         return switch (result.getAppStatus()) {
             case PASS -> buildValidationRecord(validationType, AppraisalStatus.Status.PASS,
@@ -227,12 +179,8 @@ public final class ValidationService {
                     base.setComponentFailureMessage(result.getMessage());
                     certificateRepository.save(base);
                 }
-                // we are adding things to componentFailures
-//                certificateRepository.save(delta);
                 yield buildValidationRecord(validationType, AppraisalStatus.Status.FAIL,
                         result.getMessage(), base, Level.WARN);
-                // we are adding things to componentFailures
-//                certificateRepository.save(delta);
             }
             default -> buildValidationRecord(validationType, AppraisalStatus.Status.ERROR,
                     result.getMessage(), base, Level.ERROR);
@@ -336,6 +284,29 @@ public final class ValidationService {
             log.error("Unable to assemble CA keystore", e);
         }
         return caKeyStore;
+    }
+
+    /**
+     * The CA certificates of every given certificate's CA chain (see {@link #getCaChain}).
+     *
+     * @param certificates           the certificates whose CA chains are wanted
+     * @param caCredentialRepository CA credential repository
+     * @return the CA certificates; those that cannot be read are left out
+     */
+    public static List<X509CertificateHolder> getCaCertificates(final Collection<? extends Certificate> certificates,
+                                                                final CACredentialRepository caCredentialRepository) {
+        Set<CertificateAuthorityCredential> caCredentials = new HashSet<>();
+        certificates.forEach(certificate -> caCredentials.addAll(
+                getCaChainRec(certificate, Collections.emptySet(), caCredentialRepository)));
+        List<X509CertificateHolder> caCertificates = new ArrayList<>();
+        for (CertificateAuthorityCredential caCredential : caCredentials) {
+            try {
+                caCertificates.add(new JcaX509CertificateHolder(caCredential.getX509Certificate()));
+            } catch (IOException | CertificateEncodingException e) {
+                log.error("Unable to read CA certificate {}", caCredential.getSubject(), e);
+            }
+        }
+        return caCertificates.stream().distinct().toList();
     }
 
     /**

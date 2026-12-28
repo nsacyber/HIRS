@@ -1,6 +1,6 @@
 package hirs.utils.dice;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.bouncycastle.asn1.ASN1Encodable;
 import org.bouncycastle.asn1.ASN1Integer;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
@@ -134,7 +134,7 @@ public class DiceTcbInfoParserTest {
         // Certificate entities can also be returned through Jackson-backed portal endpoints.
         var json = new ObjectMapper().readTree(new ObjectMapper().writeValueAsString(parsed));
         assertEquals(UNUSED_FLAG_BITS, json.get("flags").get("padBits").intValue());
-        assertEquals("1.2.3.4.5", json.get("fwids").get(1).get("hashAlgorithmOid").textValue());
+        assertEquals("1.2.3.4.5", json.get("fwids").get(1).get("hashAlgorithmOid").stringValue(null));
 
         parsed.getFlags().getBytes()[0] = 0;
         parsed.getType()[0] = 0;
