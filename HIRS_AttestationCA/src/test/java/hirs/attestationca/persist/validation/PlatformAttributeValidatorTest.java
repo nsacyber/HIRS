@@ -211,6 +211,45 @@ public class PlatformAttributeValidatorTest {
     }
 
     /**
+     * Tests that a rebase fails without the base its delta builds on. The delta builds on nothing in the chain.
+     *
+     * @throws Exception if a test pattern cannot be read
+     */
+    @Test
+    public void rebaseWithoutItsBaseFails() throws Exception {
+        AppraisalStatus result = validate(nucHardware(NUC_SERIAL, DeviceInfoEnums.NOT_SPECIFIED),
+                manifest(PC20_CURRENT), DEFAULT_POLICY, "pc20_rebase.pem", "pc20_delta.pem");
+        assertEquals(AppraisalStatus.Status.FAIL, result.getAppStatus(), result.getMessage());
+        assertTrue(result.getMessage().contains("does not build on the base or another delta"), result.getMessage());
+    }
+
+    /**
+     * Tests that a delta fails with an impostor base.
+     *
+     * @throws Exception if a test pattern cannot be read
+     */
+    @Test
+    public void deltaWithImpostorBaseFails() throws Exception {
+        AppraisalStatus result = validate(nucHardware(NUC_SERIAL, DeviceInfoEnums.NOT_SPECIFIED),
+                manifest(PC20_CURRENT), DEFAULT_POLICY, "neg_chain_impostor_base.pem", "pc20_delta.pem");
+        assertEquals(AppraisalStatus.Status.FAIL, result.getAppStatus(), result.getMessage());
+        assertTrue(result.getMessage().contains("does not build on the base or another delta"), result.getMessage());
+    }
+
+    /**
+     * Tests that a delta fails when removing a component its base does not have.
+     *
+     * @throws Exception if a test pattern cannot be read
+     */
+    @Test
+    public void unapplicableDeltaFails() throws Exception {
+        AppraisalStatus result = validate(nucHardware(NUC_SERIAL, DeviceInfoEnums.NOT_SPECIFIED),
+                manifest(PC20_CURRENT), DEFAULT_POLICY, "pc20_base_ac.pem", "neg_delta_unapplicable.pem");
+        assertEquals(AppraisalStatus.Status.FAIL, result.getAppStatus(), result.getMessage());
+        assertTrue(result.getMessage().contains("delta components could not be applied"), result.getMessage());
+    }
+
+    /**
      * Tests that the Platform Certificate 1.1 base and its delta pass on their platforms.
      *
      * @throws Exception if a test pattern cannot be read

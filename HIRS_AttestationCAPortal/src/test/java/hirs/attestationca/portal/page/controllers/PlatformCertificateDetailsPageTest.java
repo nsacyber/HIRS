@@ -91,11 +91,14 @@ public class PlatformCertificateDetailsPageTest extends PageControllerTest {
         final int components = 6;
         assertEquals(components, ((List<?>) data.get("componentResults")).size());
         assertEquals(components, ((Map<?, ?>) data.get("componentTraits")).size());
+        assertEquals(components, ((Map<?, ?>) data.get("componentDisplays")).size());
 
         String page = result.getResponse().getContentAsString();
         assertTrue(page.contains("Platform Certificate Profile"), "profile row");
         assertTrue(page.contains("Platform Manufacturer"), "platform identity");
         assertTrue(page.contains("All traits"), "component traits");
+        assertTrue(page.contains("Network Adapter › Ethernet Adapter"), "component class by name");
+        assertTrue(page.contains("I210 Gigabit Network Connection"), "PCI device ID by name");
         assertTrue(page.contains("ISO 9000 Not Certified"), "TBB security assertions");
     }
 

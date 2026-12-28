@@ -9,8 +9,6 @@ import hirs.attestationca.persist.enums.AppraisalStatus;
 import hirs.attestationca.persist.exceptions.SupplyChainValidatorException;
 import lombok.extern.slf4j.Slf4j;
 import org.bouncycastle.cert.X509CertificateHolder;
-import paccor.cert.PlatformCertificate;
-import paccor.cert.PlatformCertificateHolders;
 import paccor.crypto.TrustPathResult;
 import paccor.validator.PlatformCertificateValidationService;
 import paccor.validator.ValidityPolicy;
@@ -21,7 +19,6 @@ import java.security.KeyStoreException;
 import java.security.cert.CertificateExpiredException;
 import java.security.cert.CertificateNotYetValidException;
 import java.security.cert.X509Certificate;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -275,7 +272,8 @@ public class CredentialValidator extends SupplyChainCredentialValidator {
     }
 
     /**
-     * Whether a delta builds on the base or on another delta of the chain.
+     * Whether a delta builds on the base or on another delta of the chain, as {@link PlatformCredentialChains#buildsOn}
+     * decides.
      *
      * @param delta  the delta platform credential
      * @param base   the base (or rebase) platform credential
@@ -284,20 +282,8 @@ public class CredentialValidator extends SupplyChainCredentialValidator {
      */
     private static boolean linkedToChain(final PlatformCredential delta, final PlatformCredential base,
                                          final Collection<PlatformCredential> chain) {
-        try {
-            PlatformCertificate deltaCertificate = delta.getPlatformCertificate();
-            List<PlatformCredential> anchors = new ArrayList<>(chain);
-            anchors.remove(delta);
-            anchors.add(0, base);
-            for (PlatformCredential anchor : anchors) {
-                if (PlatformCertificateHolders.holderConsistent(deltaCertificate, anchor.getPlatformCertificate())) {
-                    return true;
-                }
-            }
-            return false;
-        } catch (IOException e) {
-            log.error("Could not read a platform credential of the delta chain", e);
-            return false;
-        }
+        return Stream.concat(Stream.of(base), chain.stream())
+                .filter(anchor -> anchor != delta)
+                .anyMatch(anchor -> PlatformCredentialChains.buildsOn(delta, anchor));
     }
 }

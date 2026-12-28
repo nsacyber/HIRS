@@ -73,8 +73,6 @@ if ($validAlgs -notcontains $DbAlg) {
 
 $ACA_SCRIPTS_HOME = (Split-Path -parent $PSCommandPath)
 $ACA_COMMON_SCRIPT = (Join-Path $ACA_SCRIPTS_HOME 'aca_common.ps1')
-$COMP_JSON = (Resolve-Path ([System.IO.Path]::Combine(
-        $ACA_SCRIPTS_HOME, '..', '..', '..', 'HIRS_AttestationCA', 'src', 'main', 'resources', 'component-class.json'))).Path
 $VENDOR_TABLE = (Resolve-Path ([System.IO.Path]::Combine(
         $ACA_SCRIPTS_HOME, '..', '..', '..', 'HIRS_Utils', 'src', 'main', 'resources', 'vendor-table.json'))).Path
 $SPRING_PROPERTIES_FILE = (Resolve-Path ([System.IO.Path]::Combine(
@@ -122,7 +120,6 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
 New-Item -ItemType Directory -Path $global:HIRS_CONF_DIR -Force | Out-Null
 New-Item -ItemType Directory -Path $global:HIRS_CONF_DEFAULT_PROPERTIES_DIR -Force | Out-Null
 New-Item -ItemType Directory -Path $global:HIRS_DATA_LOG_DIR -Force | Out-Null
-Copy-Item $COMP_JSON $global:HIRS_CONF_DEFAULT_PROPERTIES_DIR
 Copy-Item $VENDOR_TABLE $global:HIRS_CONF_DEFAULT_PROPERTIES_DIR
 Copy-Item $SPRING_PROPERTIES_FILE $global:HIRS_DATA_SPRING_PROP_FILE
 

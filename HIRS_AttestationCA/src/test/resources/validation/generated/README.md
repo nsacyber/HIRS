@@ -13,7 +13,11 @@ HIRS_UPDATE_TEST_PATTERNS=true ./gradlew :HIRS_AttestationCA:test \
 `--rerun` is needed because the environment variable is not an input of the test task: without it, Gradle may reuse
 the result of a build in which the generator was skipped.
 
-`GeneratedPlatformCertificateTestPatternsTest` checks each certificate with paccor's validation service.
+`GeneratedPlatformCertificateTestPatternsTest` checks each certificate with the ACA's platform credential validation,
+`CredentialValidator.validatePlatformCredential`. Aspects checked include the signature, trust path to the root,
+validity and profile.
+`PlatformAttributeValidatorTest` checks their components and chains with
+`CredentialValidator.validatePlatformCredentialAttributes`.
 
 All certificates describe one Intel NUC (DE3815TYKH, platform serial `GETY421001GV`) whose TPM's EK is
 `certificates/nuc-2/tpmcert.pem`. Serial numbers are given to paccor in hexadecimal (`--serial 2001` is 0x2001).
@@ -51,8 +55,7 @@ Test-only keys, made once with OpenSSL. New keys would change every certificate.
 
 ## Certificates
 
-Every positive passes all of paccor's checks (signature, trust path to the root, validity enforced, specification,
-components) against the manifest and previous certificates listed.
+Every positive passes both the credential checks and the component checks against the manifest and previous certificates listed.
 
 | File | Kind | Validate with | Expected |
 |---|---|---|---|
@@ -61,15 +64,15 @@ components) against the manifest and previous certificates listed.
 | `pc20_base_ac_anchored.pem` | PC 2.0 base, attribute certificate whose holder is `certificates/nuc-1/tpmcert.pem` and whose cryptographic anchors name the NUC's EK by hash | `pc20/base.json` | pass |
 | `pc20_base_pkc_other_ek.pem` | PC 2.0 base, public key certificate whose cryptographic anchors name `certificates/nuc-1/tpmcert.pem` | `pc20/base.json` | pass; not bound to the NUC's EK in HIRS |
 | `pc20_delta.pem` | PC 2.0 delta: one memory module replaced. Holder is the EK; `PreviousPlatformCertificates` names the base | `pc20/current.json`, previous `pc20_base_ac.pem` | pass |
-| `pc20_rebase.pem` | PC 2.0 rebase of the platform after the delta; `PreviousPlatformCertificates` names the base and the delta | `pc20/current.json`, previous `pc20_base_ac.pem` and `pc20_delta.pem` | pass; fails with only the delta ("Missing previous platform certificate") |
+| `pc20_rebase.pem` | PC 2.0 rebase of the platform after the delta. `PreviousPlatformCertificates` names the base and the delta | `pc20/current.json`, previous `pc20_base_ac.pem` and `pc20_delta.pem` | pass; fails with only the delta, which then builds on nothing in the chain |
 | `pc20_delta_anchored.pem` | PC 2.0 delta of `pc20_base_ac.pem` whose cryptographic anchors add `certificates/nuc-1/tpmcert.pem`, as after a TPM replacement | `pc20/current.json`, previous `pc20_base_ac.pem` | pass |
 | `pc11_base.pem` | PC 1.1 base, attribute certificate | `pc11/base.json` | pass |
 | `pc11_delta.pem` | PC 1.1 delta; its holder is the base (PC 1.1 has no previous certificates attribute) | `pc11/current.json`, previous `pc11_base.pem` | pass |
 | `pc11_base_targeted.pem` | PC 1.1 base whose holder is `certificates/nuc-1/tpmcert.pem` and whose Targeting Information names the NUC's EK | `pc11/base.json` | pass |
 | `neg_delta_unapplicable.pem` | PC 2.0 delta that removes a component the base does not have | `pc20/current.json`, previous `pc20_base_ac.pem` | fail: delta components could not be applied |
-| `neg_chain_impostor_base.pem` | A "base" with `pc20_base_ac.pem`'s issuer and serial number but different components | `pc20_delta.pem` with this as its previous certificate | fail: "Missing previous platform certificate" (the hashed identifier does not match) |
-| `neg_untrusted_issuer.pem` | PC 2.0 base issued by the untrusted CA | issuer `untrusted.crt`, trust anchor `root.crt` | fail: no trust path |
-| `neg_expired.pem` | PC 2.0 base valid 2020-01-01 to 2021-01-01 | `pc20/base.json` | fail: platform certificate EXPIRED |
+| `neg_chain_impostor_base.pem` | A "base" with `pc20_base_ac.pem`'s issuer and serial number but different components | `pc20_delta.pem` with this as its previous certificate | fail: the delta does not build on it (the hashed identifier does not match) |
+| `neg_untrusted_issuer.pem` | PC 2.0 base issued by the untrusted CA | a trust store of `root.crt` and `intermediate.crt` | fail: the signature does not verify with any certificate of the trust store |
+| `neg_expired.pem` | PC 2.0 base valid 2020-01-01 to 2021-01-01 | `pc20/base.json` | fail: platform certificate EXPIRED, unless expired certificates are accepted |
 
 `pc20_base_ac.pem` validated against `pc20/current.json` also fails (a component changed). A malformed TCG credential
 specification attribute is covered by the test patterns in `../platform_credentials/` and `../platform_credentials_2/`.

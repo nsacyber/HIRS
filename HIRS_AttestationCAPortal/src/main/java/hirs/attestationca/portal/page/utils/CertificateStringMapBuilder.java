@@ -1,5 +1,6 @@
 package hirs.attestationca.portal.page.utils;
 
+import hirs.attestationca.persist.dto.ComponentDisplay;
 import hirs.attestationca.persist.dto.EndorsementCredentialDetails;
 import hirs.attestationca.persist.dto.PlatformCertificateDetails;
 import hirs.attestationca.persist.entity.manager.CACredentialRepository;
@@ -21,7 +22,6 @@ import hirs.attestationca.persist.entity.userdefined.certificate.attributes.Dice
 import hirs.attestationca.persist.entity.userdefined.certificate.attributes.DiceCertificateParser;
 import hirs.attestationca.persist.entity.userdefined.rim.BaseReferenceManifest;
 import hirs.attestationca.persist.exceptions.NonUniqueSKIException;
-import hirs.attestationca.persist.util.AcaPciIds;
 import hirs.utils.BouncyCastleUtils;
 import jakarta.persistence.NonUniqueResultException;
 import lombok.extern.slf4j.Slf4j;
@@ -550,7 +550,7 @@ public final class CertificateStringMapBuilder {
             data.put("x509Version", certificate.getX509CredentialVersion());
             //CPSuri
             data.put("CPSuri", certificate.getCPSuri());
-            //Component Identifier - attempt to translate hardware IDs
+            //Component Identifier
             List<ComponentResult> compResults = componentResultRepository
                     .findByCertificateSerialNumberAndBoardSerialNumber(
                             certificate.getSerialNumber().toString(),
@@ -574,14 +574,18 @@ public final class CertificateStringMapBuilder {
                 compResults.forEach(component -> component.setFailedValidation(
                         failedComponentIds.contains(component.getId())));
             }
-            compResults = AcaPciIds.translateResults(compResults);
             data.put("componentResults", compResults);
-            // every trait of each component, by component result ID
+            // each component decoded by its component class registry, and every trait of it, by component result ID
+            Map<String, ComponentDisplay> componentDisplays = new HashMap<>();
             Map<String, List<PlatformCertificateDetails.TraitRow>> componentTraits = new HashMap<>();
             compResults.stream()
                     .filter(component -> component.getId() != null)
-                    .forEach(component -> componentTraits.put(component.getId().toString(),
-                            PlatformCertificateDetails.componentTraitRows(component)));
+                    .forEach(component -> {
+                        componentDisplays.put(component.getId().toString(), ComponentDisplay.of(component));
+                        componentTraits.put(component.getId().toString(),
+                                PlatformCertificateDetails.componentTraitRows(component));
+                    });
+            data.put("componentDisplays", componentDisplays);
             data.put("componentTraits", componentTraits);
 
             if (!certificate.isPlatformBase()) {

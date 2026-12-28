@@ -1195,71 +1195,24 @@
                                                         <!-- 'componentResults' is List<ComponentResult> from CertificateStringMapBuilder-->
                                                         <th:block
                                                             th:each="component, loop : ${initialData.get('componentResults')}">
-                                                            <div class="component col col-md-4">
+                                                            <!-- 'componentDisplays' is the ComponentDisplay of each component, decoded by its component class registry -->
+                                                            <div class="component col col-md-4"
+                                                                th:with="display=${initialData.get('componentDisplays').get(component.getId().toString())}">
                                                                 <div class="card">
-                                                                    <th:block
-                                                                        th:if="${#strings.equals(#strings.toUpperCase(component.isFailedValidation()), 'TRUE')}">
-                                                                        <div class="p-3 mb-3 bg-danger border rounded">
-                                                                            <h5 class="card-heading">
-                                                                                <th:block
-                                                                                    th:if="${#strings.equals(#strings.toUpperCase(component.isVersion2()), 'TRUE')}">
-                                                                                    <span data-bs-toggle="tooltip"
-                                                                                        th:title="${component.getComponentClassToolTipStr()}">[[${component.getComponentClassStr()}]]</span>
-                                                                                </th:block>
-                                                                                <th:block
-                                                                                    th:if="${not #strings.equals(#strings.toUpperCase(component.isVersion2()), 'TRUE')}">
-                                                                                    <span data-bs-toggle="tooltip"
-                                                                                        title="Component Class">Platform
-                                                                                        Components</span>
-                                                                                </th:block>
-                                                                            </h5>
-                                                                        </div>
-                                                                    </th:block>
-                                                                    <th:block
-                                                                        th:if="${not #strings.equals(#strings.toUpperCase(component.isFailedValidation()), 'TRUE')}">
-                                                                        <div class="p-3 mb-3 bg-light border rounded">
-                                                                            <h5 class="card-heading">
-                                                                                <th:block
-                                                                                    th:if="${#strings.equals(#strings.toUpperCase(component.isVersion2()), 'TRUE')}">
-                                                                                    <span data-bs-toggle="tooltip"
-                                                                                        th:title="${component.getComponentClassToolTipStr()}">[[${component.getComponentClassStr()}]]
-                                                                                    </span>
-                                                                                </th:block>
-                                                                                <th:block
-                                                                                    th:if="${not #strings.equals(#strings.toUpperCase(component.isVersion2()), 'TRUE')}">
-                                                                                    <span data-bs-toggle="tooltip"
-                                                                                        title="Component Class">Platform
-                                                                                        Components</span>
-                                                                                </th:block>
-                                                                            </h5>
-                                                                        </div>
-                                                                    </th:block>
+                                                                    <div class="p-3 mb-3 border rounded"
+                                                                        th:classappend="${component.isFailedValidation()} ? 'bg-danger' : 'bg-light'">
+                                                                        <h5 class="card-heading">
+                                                                            <small class="componentRegistry" th:if="${display.registry() != null}"
+                                                                                th:text="${display.registry()}"></small>
+                                                                            <span th:text="${display.componentClass() != null ? display.componentClass() : 'Platform Components'}"></span>
+                                                                        </h5>
+                                                                    </div>
                                                                     <div class="card-body">
-                                                                        <span class="fieldHeader">Manufacturer:</span>
-                                                                        <span
-                                                                            class="fieldValue">[[${component.getManufacturer()}]]</span><br />
-                                                                        <span class="fieldHeader">Model:</span>
-                                                                        <span
-                                                                            class="fieldValue">[[${component.getModel()}]]</span><br />
-                                                                        <th:block
-                                                                            th:if="${not #strings.isEmpty(#strings.trim(component.getSerialNumber()))}">
-                                                                            <span class="fieldHeader">SN:</span>
-                                                                            <span
-                                                                                class="fieldValue">[[${component.getSerialNumber()}]]</span><br />
-                                                                        </th:block>
-                                                                        <th:block
-                                                                            th:if="${not #strings.isEmpty(#strings.trim(component.getRevisionNumber()))}">
-                                                                            <span class="fieldHeader">Revision:</span>
-                                                                            <span
-                                                                                class="fieldValue">[[${component.getRevisionNumber()}]]</span><br />
-                                                                        </th:block>
-                                                                        <th:block
-                                                                            th:each="address, loop : ${component.getComponentAddresses()}">
-                                                                            <span
-                                                                                class="fieldHeader">[[${#strings.capitalize(address.getAddressTypeString())}]]
-                                                                                address:</span>
-                                                                            <span
-                                                                                class="fieldValue">[[${address.getAddressValueString()}]]</span><br />
+                                                                        <th:block th:each="field : ${display.fields()}">
+                                                                            <span class="fieldHeader">[[${field.label()}]]:</span>
+                                                                            <span class="fieldValue">[[${field.value()}]]</span><br />
+                                                                            <small class="fieldDetail" th:if="${field.detail() != null}"
+                                                                                th:text="${field.detail()}"></small>
                                                                         </th:block>
                                                                         <span class="fieldHeader">Replaceable:</span>
                                                                         <th:block
