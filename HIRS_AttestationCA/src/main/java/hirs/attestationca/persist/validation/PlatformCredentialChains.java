@@ -2,9 +2,6 @@ package hirs.attestationca.persist.validation;
 
 import hirs.attestationca.persist.entity.userdefined.certificate.PlatformCredential;
 import lombok.extern.slf4j.Slf4j;
-import paccor.cert.PlatformCertificate;
-import paccor.cert.PlatformCertificateHolders;
-import paccor.tcg.credential.CertificateIdentifierTrait;
 
 import java.io.IOException;
 import java.util.Collection;
@@ -58,24 +55,15 @@ public final class PlatformCredentialChains {
     }
 
     /**
-     * Whether a delta or rebase builds on another certificate.
+     * Whether a delta or rebase builds on another certificate. See {@code PlatformCertificate.buildsOn}.
      *
      * @param certificate the delta or rebase
      * @param anchor      the certificate it may build on
      * @return true if it builds on the anchor. Otherwise, false.
      */
     static boolean buildsOn(final PlatformCredential certificate, final PlatformCredential anchor) {
-        if (PlatformCredential.CHAIN_TYPE_BASE.equals(certificate.getPlatformChainType())) {
-            return false;
-        }
         try {
-            PlatformCertificate platformCertificate = certificate.getPlatformCertificate();
-            PlatformCertificate anchorCertificate = anchor.getPlatformCertificate();
-            List<CertificateIdentifierTrait> previous = platformCertificate.previousPlatformCertificateTraits();
-            if (!previous.isEmpty()) {
-                return previous.stream().anyMatch(trait -> anchorCertificate.identifies(trait.getTraitValue()));
-            }
-            return PlatformCertificateHolders.holderConsistent(platformCertificate, anchorCertificate);
+            return certificate.getPlatformCertificate().buildsOn(anchor.getPlatformCertificate());
         } catch (IOException e) {
             log.warn("Could not compare platform certificates {} and {}", certificate.getSerialNumber(),
                     anchor.getSerialNumber(), e);

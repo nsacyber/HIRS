@@ -23,6 +23,7 @@ import org.bouncycastle.asn1.x509.PolicyQualifierInfo;
 import org.bouncycastle.asn1.x509.UserNotice;
 import org.bouncycastle.cert.X509CertificateHolder;
 import paccor.cert.CertType;
+import paccor.cert.EndorsementCertificateBinding;
 import paccor.cert.PlatformCertificate;
 import paccor.cert.SubjectAlternativeNameHelper;
 import paccor.normalization.PlatformConfigurationNormalizer;
@@ -46,7 +47,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
-import java.util.stream.Stream;
 
 /**
  * This class persists Platform credentials by extending the base Certificate class with fields unique to a Platform
@@ -334,34 +334,27 @@ public class PlatformCredential extends DeviceAssociatedCertificate {
     }
 
     /**
-     * Whether this platform certificate references the endorsement credential as its root of trust.
+     * Whether this platform certificate references the endorsement credential as its root of trust. Checks its holder,
+     * cryptographic anchors and Targeting Information.
      *
      * @param endorsementCredential the endorsement credential
      * @return true if this certificate is bound to it
      * @throws IOException if either certificate cannot be read
      */
     public boolean isBoundTo(final EndorsementCredential endorsementCredential) throws IOException {
-        X509CertificateHolder endorsementCertificate = new X509CertificateHolder(endorsementCredential.getRawBytes());
-        PlatformCertificate certificate = getPlatformCertificate();
-        return certificate.isAttributeCertificate()
-                && certificate.getAttributeCertificate().getHolder().match(endorsementCertificate)
-                || EndorsementCredentialReferences.references(certificate, endorsementCertificate);
+        return EndorsementCertificateBinding.isBoundTo(getPlatformCertificate(),
+                new X509CertificateHolder(endorsementCredential.getRawBytes()));
     }
 
     /**
-     * Gets the serial numbers of the EK certificates this certificate names by serial number.
-     * Attribute certificate holder first, then those its cryptographic anchors or Targeting Information reference.
+     * Gets the serial numbers of the EK certificates this certificate names.
      *
      * @return the serial numbers
      * @throws IOException if the stored certificate cannot be read
      */
     @JsonIgnore
     public List<BigInteger> getEndorsementCredentialSerialNumbers() throws IOException {
-        Stream<BigInteger> holder = isPublicKeyCertificate()
-                ? Stream.empty()
-                : Stream.ofNullable(getHolderSerialNumber());
-        return Stream.concat(holder, EndorsementCredentialReferences.serialNumbers(getPlatformCertificate()).stream())
-                .distinct().toList();
+        return EndorsementCertificateBinding.serialNumbers(getPlatformCertificate());
     }
 
     /**
@@ -377,7 +370,7 @@ public class PlatformCredential extends DeviceAssociatedCertificate {
         this.certSpecVersion = Optional.ofNullable(certificate.resolvedSpecVersion()).map(Object::toString)
                 .orElse(null);
         this.certType = Optional.ofNullable(certificate.getCertType()).map(Enum::name).orElse(null);
-        this.referencesEndorsementCredentials = EndorsementCredentialReferences.present(certificate);
+        this.referencesEndorsementCredentials = EndorsementCertificateBinding.hasAdditionalReferences(certificate);
 
         // Platform identity, from the subject alternative name
         TraitCollection platformTraits = TraitCollection.from(SubjectAlternativeNameHelper.extractPlatformTraits(

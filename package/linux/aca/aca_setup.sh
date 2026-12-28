@@ -16,7 +16,6 @@ ACA_OPT_DIR="/opt/hirs/aca/"
 ACA_VERSION_FILE="/opt/hirs/aca/VERSION"
 SPRING_PROP_FILE="/etc/hirs/aca/application.properties"
 PROP_FILE='../../../HIRS_AttestationCAPortal/src/main/resources/application.properties'
-COMP_JSON='../../../HIRS_AttestationCA/src/main/resources/component-class.json'
 VENDOR_TABLE='../../../HIRS_Utils/src/main/resources/vendor-table.json'
 ACA_MLDSA_SIZE=87
 TLS_MLDSA_SIZE=87
@@ -215,7 +214,6 @@ pushd "$SCRIPT_DIR" &>/dev/null || echo "Unable to push directory to stack"
 # Check if build environment is being used and set up property files
 if [ -f  $PROP_FILE ]; then
    cp -n $PROP_FILE $HIRS_CONF_DIR/
-   cp -n $COMP_JSON $HIRS_JSON_DIR/
    cp -n $VENDOR_TABLE $HIRS_JSON_DIR/
 fi
 

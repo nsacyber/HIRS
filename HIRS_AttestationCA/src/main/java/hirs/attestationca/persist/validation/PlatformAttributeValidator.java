@@ -363,7 +363,8 @@ public final class PlatformAttributeValidator {
         for (PlatformCredential candidate : chain) {
             boolean referenced = false;
             for (PlatformCredential other : chain) {
-                referenced |= other != candidate && buildsOn(other, candidate);
+                referenced |= other != candidate
+                        && other.getPlatformCertificate().buildsOn(candidate.getPlatformCertificate());
             }
             if (!referenced) {
                 unreferenced.add(candidate);
@@ -374,23 +375,6 @@ public final class PlatformAttributeValidator {
             chain.addFirst(unreferenced.getFirst());
         }
         return chain;
-    }
-
-    /**
-     * Whether a certificate builds on another.
-     *
-     * @param later   the certificate that may build on the other
-     * @param earlier the certificate it may build on
-     * @return true if it does
-     * @throws IOException if a platform credential cannot be read
-     */
-    private static boolean buildsOn(final PlatformCredential later, final PlatformCredential earlier)
-            throws IOException {
-        PlatformCertificate earlierCertificate = earlier.getPlatformCertificate();
-        boolean listed = later.getPlatformCertificate().previousPlatformCertificateTraits().stream()
-                .anyMatch(trait -> earlierCertificate.identifies(trait.getTraitValue()));
-        return listed || !later.isPlatformBase()
-                && earlier.getSerialNumber().equals(later.getHolderSerialNumber());
     }
 
     /**

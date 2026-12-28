@@ -3,7 +3,6 @@ package hirs.attestationca.persist.entity.userdefined.certificate;
 import hirs.attestationca.persist.entity.ArchivableEntity;
 import hirs.attestationca.persist.entity.userdefined.certificate.attributes.ComponentAddress;
 import hirs.attestationca.persist.entity.userdefined.certificate.attributes.V2.AttributeStatus;
-import hirs.attestationca.persist.entity.userdefined.certificate.attributes.ComponentClass;
 import hirs.utils.enums.DeviceInfoEnums;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
@@ -19,6 +18,8 @@ import org.bouncycastle.asn1.ASN1Encoding;
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.x509.GeneralName;
+import org.bouncycastle.util.encoders.Hex;
+import paccor.normalization.registry.ComponentClassRegistry;
 import paccor.tcg.credential.BooleanTrait;
 import paccor.tcg.credential.CertificateIdentifierTrait;
 import paccor.tcg.credential.ComponentClassTrait;
@@ -83,17 +84,16 @@ public class ComponentResult extends ArchivableEntity implements Cloneable {
 
     private boolean fieldReplaceable = false;
 
-    // this is a string because component class doesn't inherit serializable.
+    /**
+     * The componentClassValue as eight lowercase hex digits; null for a component without a class.
+     */
     @Setter
     private String componentClassValue;
 
+    /**
+     * The componentClassRegistry OID in dotted form. Null for a component without a class.
+     */
     private String componentClassRegistry;
-
-    private String componentClassStr;
-
-    private String componentClassToolTipStr;
-
-    private String componentClassRegistryType;
 
     private AttributeStatus attributeStatus;
 
@@ -183,13 +183,8 @@ public class ComponentResult extends ArchivableEntity implements Cloneable {
                     .map(ComponentClassTrait.class::cast)
                     .findFirst()
                     .ifPresent(trait -> {
-                        ComponentClass componentClass = new ComponentClass(trait.getTraitRegistry().getId(),
-                                trait.getTraitValue().toString());
-                        this.componentClassValue = componentClass.getComponentIdentifier();
-                        this.componentClassRegistry = componentClass.getRegistryOid();
-                        this.componentClassStr = componentClass.toString();
-                        this.componentClassToolTipStr = componentClass.getComponentToolTipStr();
-                        this.componentClassRegistryType = componentClass.getRegistryType();
+                        this.componentClassValue = Hex.toHexString(trait.getTraitValue().getOctets());
+                        this.componentClassRegistry = trait.getTraitRegistry().getId();
                     });
         }
         this.attributeStatus = componentTraits.stream()
@@ -222,6 +217,16 @@ public class ComponentResult extends ArchivableEntity implements Cloneable {
     private static String stringTrait(final TraitCollection traits,
                                       final ASN1ObjectIdentifier category) {
         return traits.firstStringWithCategory(category).orElse(DeviceInfoEnums.NOT_SPECIFIED);
+    }
+
+    /**
+     * The short name of the component class registry, such as PCIe.
+     *
+     * @return the registry's short name. Null for a component without a class or of a registry paccor does not know
+     */
+    @JsonIgnore
+    public String getComponentClassRegistryType() {
+        return ComponentClassRegistry.of(componentClassRegistry).map(ComponentClassRegistry::shortName).orElse(null);
     }
 
     /**

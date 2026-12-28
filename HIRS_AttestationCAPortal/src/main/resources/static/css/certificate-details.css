@@ -27,6 +27,27 @@
   margin-bottom: 0;
 }
 
+/* The component class registry, above the component class */
+#platformConfiguration .componentRegistry {
+  display: block;
+  font-size: 0.7em;
+  font-weight: normal;
+  opacity: 0.75;
+}
+
+#platformConfiguration .fieldValue {
+  overflow-wrap: anywhere;
+}
+
+/* The other parts of a component field, such as a subsystem vendor, below its value */
+#platformConfiguration .fieldDetail {
+  display: block;
+  margin-left: 110px;
+  font-size: 0.85em;
+  opacity: 0.75;
+  overflow-wrap: anywhere;
+}
+
 #platformPropertiesURI,
 #fipsLevel,
 #iso9000,

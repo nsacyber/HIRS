@@ -81,8 +81,6 @@ public class SupplyChainCredentialValidatorTest {
      */
     static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
-    private static final String JSON_FILE = "/config/component-class.json";
-
     private static final String SAMPLE_PACCOR_OUTPUT_TXT = "/hirs/validation/sample_paccor_output.txt";
 
     private static final String SAMPLE_PACCOR_OUTPUT_NOT_SPECIFIED_TXT
