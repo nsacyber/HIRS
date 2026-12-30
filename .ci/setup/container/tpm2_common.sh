@@ -14,7 +14,7 @@ function setCiHirsAppsettingsFile {
   EFI_PREFIX_PATH=$HIRS_CI_EFI_PATH_ROOT
   PACCOR_OUTPUT_FILE=""
   EVENT_LOG_FILE=""
-  HARDWARE_MANIFEST_COLLECTORS="paccor_scripts"
+  HARDWARE_MANIFEST_COLLECTORS=""
 
   # Process parameters Argument handling 
   POSITIONAL_ARGS=()

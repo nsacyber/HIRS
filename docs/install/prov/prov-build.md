@@ -55,6 +55,24 @@ The directory the command should be run from is included in each section below.
 
     Both commands produce an RPM and DEB for `linux-x64`. The Windows command will additionally produce an MSI for `win-x64`.
 
+    To let installations verify the hardware manifest plugins' signed SBOMs, the
+    packages carry the trusted OpenPGP public keys as armored `.asc` files. By default they are the keys in
+    `HIRS_Provisioner.NET/trust`, which holds paccor's release key (fingerprint found in paccor documentation). To use
+    another directory, such as one that adds the keys of third-party plugins you install, give it:
+
+    ```shell
+    ./gradlew -p HIRS_Provisioner.NET release -PpluginTrustKeyDir=<key directory>
+    ```
+
+    A relative directory is read from `HIRS_Provisioner.NET`. To build packages without keys, give
+    `-PpluginTrustKeyDir=` with no directory.
+
+    The keys are installed in `trust/` beside the provisioner executable. `dotnet build` and `dotnet publish` have no
+    default: pass `-p:PluginTrustKeyDir=<key directory>` to them.
+    
+    This page has more info about the configuration setting
+    [`hardware_manifest_collection_sbom_enforced`](prov-config.md#hardware_manifest_collection_sbom_enforced).
+
     To build the ACA and Provisioner packages together from the repository root, run:
 
     ```shell

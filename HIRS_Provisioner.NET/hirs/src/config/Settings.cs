@@ -16,7 +16,7 @@ public class Settings {
         auto_detect_tpm,
         event_log_file,
         hardware_manifest_collectors,
-        hardware_manifest_collection_swid_enforced,
+        hardware_manifest_collection_sbom_enforced,
         linux_bios_vendor_file,
         linux_bios_version_file,
         linux_bios_date_file,
@@ -86,7 +86,7 @@ public class Settings {
     } = AsymmetricKeyTemplate.Rsa2048Quote;
     private List<IHardwareManifestPlugin> hardwareManifests = [];
     private Dictionary<string, string> hardwareManifestCollectorsWithArgs = new();
-    private bool hardwareManifestCollectionSwidEnforced;
+    private bool hardwareManifestCollectionSbomEnforced = true;
 
     private Settings() : this(DEFAULT_SETTINGS_FILE) { }
     /// <summary>
@@ -166,15 +166,15 @@ public class Settings {
             // Each Name can be optionally followed by a space and command-line style arguments.
             //   Those arguments must not break the JSON encoding of the settings file.
             //   ex: collector1_name -a --b=c,collector2_name,collector3_name
-            // If SWID enforcement is enabled, Collectors must also pass validation prior to loading.
+            // If SBOM enforcement is enabled, Collectors must also pass validation prior to loading.
             // Once loaded, the command-line arguments are passed directly to the collector by the Configure method of the Interface.
             List<string> names = [.. hardwareManifestCollectorsWithArgs.Keys];
-            if (!string.IsNullOrWhiteSpace(configFromSettingsFile[nameof(Options.hardware_manifest_collection_swid_enforced)])) {
-                string hardwareManifestCollectionSwidEnforcedStr = $"{ configFromSettingsFile[nameof(Options.hardware_manifest_collection_swid_enforced)] }";
-                hardwareManifestCollectionSwidEnforced = bool.Parse(hardwareManifestCollectionSwidEnforcedStr);
-                Log.Debug("SWID enforcement of Hardware Manifest Plugins are " + (hardwareManifestCollectionSwidEnforced ? "en" : "dis") + "abled in settings.");
+            if (!string.IsNullOrWhiteSpace(configFromSettingsFile[nameof(Options.hardware_manifest_collection_sbom_enforced)])) {
+                string hardwareManifestCollectionSbomEnforcedStr = $"{ configFromSettingsFile[nameof(Options.hardware_manifest_collection_sbom_enforced)] }";
+                hardwareManifestCollectionSbomEnforced = bool.Parse(hardwareManifestCollectionSbomEnforcedStr);
+                Log.Debug("SBOM enforcement of Hardware Manifest Plugins are " + (hardwareManifestCollectionSbomEnforced ? "en" : "dis") + "abled in settings.");
             }
-            hardwareManifests = HardwareManifestPluginManagerUtils.LoadPlugins(names, hardwareManifestCollectionSwidEnforced);
+            hardwareManifests = HardwareManifestPluginManagerUtils.LoadPlugins(names, hardwareManifestCollectionSbomEnforced);
             CleanHardwareManifestCollectors();
             Log.Debug("Finished configuring the Hardware Manifest Plugin Manager.");
         } else {

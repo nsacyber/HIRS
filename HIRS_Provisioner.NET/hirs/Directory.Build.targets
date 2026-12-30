@@ -42,16 +42,19 @@
     <Exec Command="&quot;$(Light)&quot; $(WixArguments) &quot;$(HarvestObjectFilePath)&quot; &quot;$(ProductObjectFilePath)&quot; -o &quot;$(SetupFilePath)&quot;" />
   </Target>
 
-  <Target Name="CopyPaccorPluginAssemblies" AfterTargets="Publish">
+  <Target Name="CopyPluginTrustKeys" AfterTargets="Build;Publish" Condition="'$(PluginTrustKeyDir)' != ''">
     <ItemGroup>
-      <PaccorPluginAssembly Include="$(OutputPath)paccor_scripts.dll" Condition="Exists('$(OutputPath)paccor_scripts.dll')" />
-      <PaccorPluginAssembly Include="$(OutputPath)Pcie.dll" Condition="Exists('$(OutputPath)Pcie.dll')" />
-      <PaccorPluginAssembly Include="$(OutputPath)Smbios.dll" Condition="Exists('$(OutputPath)Smbios.dll')" />
-      <PaccorPluginAssembly Include="$(OutputPath)Storage.dll" Condition="Exists('$(OutputPath)Storage.dll')" />
+      <PluginTrustKey Include="$(PluginTrustKeyDir)/*.asc" />
+    </ItemGroup>
+    <Error Condition="'@(PluginTrustKey)' == ''" Text="PluginTrustKeyDir ($(PluginTrustKeyDir)) holds no .asc key files." />
+    <Copy SourceFiles="@(PluginTrustKey)" DestinationFolder="$(OutDir)trust" />
+    <Copy Condition="'$(PublishDir)' != ''" SourceFiles="@(PluginTrustKey)" DestinationFolder="$(PublishDir)trust" />
+  </Target>
+
+  <Target Name="DeletePublishPdbFiles" AfterTargets="Publish">
+    <ItemGroup>
       <PublishPdbFile Include="$(PublishDir)*.pdb" />
     </ItemGroup>
-    <MakeDir Directories="$(PublishDir)plugins" Condition="'@(PaccorPluginAssembly)' != ''" />
-    <Copy SourceFiles="@(PaccorPluginAssembly)" DestinationFolder="$(PublishDir)plugins" SkipUnchangedFiles="true" />
     <Delete Files="@(PublishPdbFile)" />
   </Target>
 </Project>

@@ -123,14 +123,24 @@ command line arguments.
 ### `hardware_manifest_collectors`
 
 * This can be set to a comma-separated list of plugins that implement paccor’s
-IHardwareManifest interface. These plugins will collect hardware information
-according to different Component Class Registries. Plugins must be installed in
-a plugins folder under the installation directory. The current default setting
-includes all Component Class Registries
-```paccor_scripts,paccor.pcie,paccor.smbios,paccor.storage```. If this setting
-is not changed in appsettings.json, hardware information will be collected
-using paccor’s shell scripts on Windows or Linux and according to the specifications
-for each Component Class Registry.
+  IHardwareManifest interface. These plugins will collect hardware information
+  according to different Component Class Registries. Plugins must be installed in
+  a `plugins` folder under the installation directory. The current default setting
+  includes all Component Class Registries
+  ```paccor_scripts,paccor.pcie,paccor.smbios,paccor.storage```. If this setting
+  is not changed in appsettings.json, hardware information will be collected
+  using paccor’s shell scripts on Windows or Linux and according to the specifications
+  for each Component Class Registry.
+
+### `hardware_manifest_collection_sbom_enforced`
+
+* The default is `true`. And enforced if the setting is missing. When `true`, a plugin is loaded only if it is accompanied by a signed SBOM (`plugin.cdx.json`, and 
+`plugin.cdx.json.asc`). Keys must be installed in a `trust` folder under the installation directory.
+Every file of its bundle will be verified to match the SBOM. [Provisioner build](prov-build.md) has additional details
+about how the provisioner bundles paccor's plugins. Third parties can publish an armored public key that users can add
+to the `trust` folder to support their plugins.
+
+* __NOTE:__ The `plugins` and `trust` folders should be writable only by the owner of the installation.
 
 ### `paccor_output_file`
 
